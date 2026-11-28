@@ -1,0 +1,192 @@
+[
+  {
+    "name": "keflavik-airport",
+    "x": 322430,
+    "y": 392800,
+    "size": 65,
+    "coastal": false
+  },
+  {
+    "name": "eskifjordur-harbour",
+    "x": 733820,
+    "y": 516960,
+    "size": 65,
+    "coastal": true
+  },
+  {
+    "name": "husavik-harbour",
+    "x": 574710,
+    "y": 617230,
+    "size": 65,
+    "coastal": true
+  },
+  {
+    "name": "harpa",
+    "x": 356990,
+    "y": 408280,
+    "size": 65,
+    "coastal": true
+  },
+  {
+    "name": "reynisfjall",
+    "x": 497360,
+    "y": 321390,
+    "size": 169,
+    "coastal": true
+  },
+  {
+    "name": "dyrholaey",
+    "x": 493050,
+    "y": 321020,
+    "size": 145,
+    "coastal": true
+  },
+  {
+    "name": "eyjafjoll",
+    "x": 473720,
+    "y": 335870,
+    "size": 161,
+    "coastal": false
+  },
+  {
+    "name": "seljalandsfoss",
+    "x": 450380,
+    "y": 345530,
+    "size": 113,
+    "coastal": false
+  },
+  {
+    "name": "almannagja",
+    "x": 396390,
+    "y": 418440,
+    "size": 113,
+    "coastal": false
+  },
+  {
+    "name": "vikurfjara",
+    "x": 498830,
+    "y": 322900,
+    "size": 113,
+    "coastal": true
+  },
+  {
+    "name": "diamond-beach",
+    "x": 637380,
+    "y": 396000,
+    "size": 97,
+    "coastal": true
+  },
+  {
+    "name": "gatklettur",
+    "x": 279960,
+    "y": 481600,
+    "size": 65,
+    "coastal": true
+  },
+  {
+    "name": "vestrahorn",
+    "x": 694770,
+    "y": 424290,
+    "size": 209,
+    "coastal": false
+  },
+  {
+    "name": "kerid",
+    "x": 407610,
+    "y": 394130,
+    "size": 65,
+    "coastal": false
+  },
+  {
+    "name": "fjadrargljufur",
+    "x": 540050,
+    "y": 362710,
+    "size": 145,
+    "coastal": false
+  },
+  {
+    "name": "geysir",
+    "x": 436780,
+    "y": 423780,
+    "size": 65,
+    "coastal": false
+  },
+  {
+    "name": "gullfoss",
+    "x": 445360,
+    "y": 425020,
+    "size": 81,
+    "coastal": false
+  },
+  {
+    "name": "dettifoss",
+    "x": 619190,
+    "y": 592900,
+    "size": 81,
+    "coastal": false
+  },
+  {
+    "name": "godafoss",
+    "x": 566300,
+    "y": 576570,
+    "size": 65,
+    "coastal": false
+  },
+  {
+    "name": "kirkjufellsfoss",
+    "x": 295850,
+    "y": 498410,
+    "size": 65,
+    "coastal": false
+  },
+  {
+    "name": "hengifoss",
+    "x": 692590,
+    "y": 516410,
+    "size": 97,
+    "coastal": false
+  },
+  {
+    "name": "svartifoss",
+    "x": 598560,
+    "y": 392790,
+    "size": 81,
+    "coastal": false
+  },
+  {
+    "name": "landmannalaugar",
+    "x": 493800,
+    "y": 384880,
+    "size": 77,
+    "coastal": false,
+    "step": 40,
+    "reach": 4200
+  },
+  {
+    "name": "herdubreid",
+    "x": 621725,
+    "y": 519480,
+    "size": 81,
+    "coastal": false,
+    "step": 65,
+    "reach": 8500
+  },
+  {
+    "name": "hvannadalshnukur",
+    "x": 610575,
+    "y": 389175,
+    "size": 81,
+    "coastal": false,
+    "step": 75,
+    "reach": 16000
+  },
+  {
+    "name": "oxi-pass",
+    "x": 704250,
+    "y": 486540,
+    "size": 73,
+    "coastal": false,
+    "step": 45,
+    "reach": 4400
+  }
+]

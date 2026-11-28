@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/ui.css" />
+    <title>冰岛环线</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="冰岛自由驾驶"></canvas>
+    <section id="loading" aria-label="加载地形">
+      <svg viewBox="0 0 688 512">
+        <path id="outline" />
+        <use href="#outline" />
+        <circle r="7" />
+      </svg>
+      <div class="wordmark"><b>1</b>冰岛环线</div>
+    </section>
+    <main id="hud" hidden>
+      <button id="pause-button" class="icon-btn hud-pause" aria-label="暂停"></button>
+      <button id="camera-button" class="icon-btn" aria-label="切换镜头"></button>
+      <div id="toast" class="roadsign toast-top" hidden>
+        <span class="shield"></span>
+        <div>
+          <div class="name"></div>
+          <div class="dist"></div>
+        </div>
+      </div>
+      <button class="minimap" id="open-map" aria-label="地图">
+        <canvas id="mini" width="160" height="160"></canvas>
+      </button>
+      <div class="speed">
+        <div id="speed" class="v num">0</div>
+        <div class="u">KM/H</div>
+        <div class="rpm"><i></i></div>
+      </div>
+      <div class="steer">
+        <div class="track"><i class="knob"></i></div>
+      </div>
+      <div id="pedals" class="pedals">
+        <button class="pedal hb" data-key="hand" aria-label="手刹"></button
+        ><button class="pedal" data-key="brake" aria-label="刹车"></button
+        ><button class="pedal gas" data-key="gas" aria-label="油门"></button>
+      </div>
+    </main>
+    <section id="map" hidden>
+      <canvas id="chart" aria-label="冰岛地图"></canvas>
+      <div class="map-top">
+        <button class="icon-btn back" aria-label="返回"></button><b class="chip num" id="discovery"></b>
+      </div>
+      <div class="sheet panel lava" hidden>
+        <div class="hd">
+          <span class="shield"></span>
+          <h3></h3>
+        </div>
+        <div class="btns">
+          <button class="btn nav" id="navigate">导航</button
+          ><button class="btn primary" id="travel">快速旅行 · 250 kr</button>
+        </div>
+      </div>
+    </section>
+    <section id="pause" class="overlay" hidden>
+      <div class="pause">
+        <div class="where roadsign">
+          <div class="shield"></div>
+          <div class="name"></div>
+        </div>
+        <div class="tiles"></div>
+      </div>
+    </section>
+    <section id="settings" class="overlay" hidden>
+      <div class="settings panel">
+        <header>
+          <button class="icon-btn back" aria-label="返回"></button>
+          <h2>设置</h2>
+        </header>
+        <div id="options"></div>
+        <small>© OpenStreetMap contributors · ODbL<br />Copernicus DEM · ESA WorldCover 2021<br />地表影像改编自 © ESA WorldCover project 2021，含 Copernicus Sentinel 数据 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br />ArcticDEM v4.1 · Polar Geospatial Center · CC BY 4.0</small>
+      </div>
+    </section>
+    <output hidden></output>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

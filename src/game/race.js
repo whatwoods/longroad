@@ -1,0 +1,426 @@
+import bounds from '../generated/rivals.js';
+import { coursePoint } from './course.js';
+import { follow } from '../world/navigation.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const entrants = {
+  D: ['C', 'box', 'D', 'open', 'camper', 'pickup'],
+  C: ['awd', 'pickup', 'box', 'open', 'C', 'coupe'],
+  B: ['awd', 'B', 'coupe', 'awd', 'box', 'C'],
+  A: ['gt', 'buggy', 'ev', 'coupe', 'awd', 'B'],
+  S: ['super', 'classic', 'gt', 'ev', 'buggy', 'awd'],
+};
+const pace = { road: 31, circuit: 25, rally: 25, cross: 23, expedition: 23, duel: 30, showcase: 27 };
+const difficulty = { easy: 0.79, normal: 0.93, hard: 1.06 };
+export function driver(index, grid, speedFactor = 1) {
+  return {
+    index,
+    meters: Math.max(0, grid),
+    speed: 0,
+    lane: index % 2 ? -1.18 : 1.18,
+    targetLane: 0,
+    q: {},
+    far: {},
+    apex: {},
+    behind: {},
+    ahead: {},
+    center: {},
+    nextPose: {},
+    factor: speedFactor,
+    finish: 0,
+    pose: null,
+    previous: null,
+    stopped: 0,
+    maxStopped: 0,
+    blocked: false,
+  };
+}
+export function bodyOverlap(a, b) {
+  const dx = a.x - b.x,
+    dy = a.y - b.y;
+  if (Math.abs(dx) > 7 || Math.abs(dy) > 7) return false;
+  const c = Math.abs(a.ux * b.ux + a.uy * b.uy),
+    s = Math.abs(a.ux * b.uy - a.uy * b.ux);
+  const bw = b.bounds.width,
+    bl = b.bounds.length,
+    aw = a.bounds.width,
+    al = a.bounds.length;
+  return (
+    Math.abs(dx * a.uy - dy * a.ux) < aw + bw * c + bl * s &&
+    Math.abs(dx * b.uy - dy * b.ux) < bw + aw * c + al * s &&
+    Math.abs(dx * a.ux + dy * a.uy) < al + bl * c + bw * s &&
+    Math.abs(dx * b.ux + dy * b.uy) < bl + al * c + aw * s
+  );
+}
+function overlapsTraffic(driver, pose, traffic, manualCar) {
+  for (const other of traffic)
+    if (other !== driver && other !== manualCar && other.pose && !other.finish && bodyOverlap(pose, other.pose)) return true;
+  return false;
+}
+
+export function advanceDriver(d, race, dt, field, traffic, manualCar = null) {
+  if (d.finish) return;
+  const { course, event } = race;
+  const q = coursePoint(course, d.meters, d.q),
+    far = coursePoint(course, d.meters + Math.max(15, d.speed * 1.25), d.far);
+  const angle = Math.acos(clamp(q.ux * far.ux + q.uy * far.uy, -1, 1));
+  const width = Math.max(0, Math.min(6, q.half - 1.05));
+  let target = Math.min(
+    pace[event.type] * race.strength * d.factor,
+    Math.sqrt(((16 + d.speed * 0.7) * 5.5) / Math.max(0.055, angle)),
+  );
+  const sign = d.preference;
+  const apex = coursePoint(course, d.meters + Math.max(5, d.speed * 0.34), d.apex);
+  const entry = q.uy * far.ux - q.ux * far.uy;
+  const turn = q.uy * apex.ux - q.ux * apex.uy;
+  const behind = coursePoint(course, d.meters - Math.max(6, d.speed * 0.48), d.behind);
+  const exit = behind.uy * q.ux - behind.ux * q.uy;
+  const curve = clamp(5 * turn - 2.1 * entry - 1.8 * exit, -1, 1);
+  const preferred = width * (sign * (0.64 + 0.07 * (d.index % 4)) * (1 - Math.abs(curve)) + curve);
+  const narrowTurn = width < 1.1 || angle > 0.14;
+  let ahead;
+  for (const v of traffic) {
+    if (v === d || v.finish || v.meters <= d.meters || v.meters - d.meters > 24) continue;
+    if ((narrowTurn || Math.abs(v.lane - d.lane) < 2.15) && (!ahead || v.meters < ahead.meters)) ahead = v;
+  }
+  let newLane = preferred;
+  const gap = d.meters - race.auto.meters;
+  if (d !== race.auto && gap > 4 && gap < 22 && race.auto.speed >= d.speed - 0.5) {
+    newLane = (d.index % 3 ? -Math.sign(race.auto.lane || sign) : Math.sign(race.auto.lane || sign)) * width;
+  }
+  if (ahead && !narrowTurn && (d.factor > ahead.factor || ahead.speed < d.speed + 0.5))
+    newLane = -Math.sign(ahead.lane || sign) * width;
+  if (d.meters < 75 && !narrowTurn) newLane = d.preference * width * 0.84;
+  if (event.special === 'lava' && race.closures[race.barrier] - d.meters < 65) newLane = width * 0.9;
+  d.targetLane = newLane;
+  for (const other of traffic) {
+    if (other !== d && !other.finish && Math.abs(other.meters - d.meters) < 8 && Math.abs(other.lane - newLane) < 2.05) {
+      d.targetLane = d.lane;
+      break;
+    }
+  }
+  if (ahead && ahead.meters - d.meters < 11)
+    target = Math.min(target, Math.max(0, ahead.speed + (ahead.meters - d.meters - 6) * 1.8));
+  if (field && (event.points || q.half < 2.4)) {
+    const aheadPoint = coursePoint(course, d.meters + Math.max(7, d.speed * 0.55), d.ahead);
+    const usable = (offset) =>
+      field(aheadPoint.x + aheadPoint.uy * offset, aheadPoint.y - aheadPoint.ux * offset, q, event);
+    if (!usable(d.targetLane)) {
+      const choice = [
+        -2, 2, -5, 5, -9, 9, -13, 13, -17, 17, -21, 21, -26, 26, -32, 32, -38, 38, -46, 46,
+      ].find(usable);
+      d.blocked = choice === undefined;
+      if (d.blocked) target = 0;
+      else {
+        d.targetLane = choice;
+        target *= 0.8;
+      }
+    } else d.blocked = false;
+  }
+  const previousLane = d.lane;
+  d.lane += clamp(d.targetLane - d.lane, -dt * 3.5, dt * 3.5);
+  d.speed += clamp(target - d.speed, -dt * 9, dt * (5.7 + d.factor));
+  let delta = d.speed * dt;
+  if (ahead && ahead.meters > d.meters && (narrowTurn || Math.abs(ahead.lane - d.lane) < 2.05)) {
+    delta = Math.min(delta, Math.max(0, ahead.meters - d.meters - (narrowTurn ? 10 : 6)));
+    d.speed = delta / dt;
+  }
+  if (d.meters + delta >= course.length)
+    d.finish = race.elapsed + Math.max(0, (course.length - d.meters) / Math.max(0.01, d.speed));
+  d.meters = Math.min(course.length, d.meters + delta);
+  const pose = coursePoint(course, d.meters, d.nextPose);
+  pose.bounds = bounds[d.model];
+  pose.x += pose.uy * d.lane;
+  pose.y -= pose.ux * d.lane;
+  // 环赛交叉口和窄弯要按车身间距让行，单纯比较赛道里程会漏掉另一圈的车。
+  if (d.pose && !d.finish && overlapsTraffic(d, pose, traffic, manualCar)) {
+    const center = coursePoint(course, d.meters, d.center);
+    let clear = false;
+    for (const side of [previousLane, -width, width, 0]) {
+      pose.x = center.x + pose.uy * side;
+      pose.y = center.y - pose.ux * side;
+      if (!overlapsTraffic(d, pose, traffic, manualCar)) {
+        d.lane = side;
+        clear = true;
+        break;
+      }
+    }
+    if (!clear) {
+      d.meters -= delta;
+      d.speed = 0;
+      Object.assign(pose, d.pose);
+      d.lane = previousLane;
+    }
+  }
+  d.previous = d.pose;
+  d.nextPose = d.pose || {};
+  d.pose = pose;
+  d.stopped = d.speed < 0.3 ? d.stopped + dt : 0;
+  d.maxStopped = Math.max(d.maxStopped, d.stopped);
+}
+export class Race {
+  constructor(
+    event,
+    course,
+    grade = 'D',
+    setting = 'normal',
+    ghost = null,
+    playerModel = { A: 'gt', S: 'super' }[grade] || grade,
+  ) {
+    this.event = event;
+    this.course = course;
+    this.elapsed = 0;
+    this.count = 3;
+    this.phase = 'countdown';
+    this.next = 0;
+    this.missed = 0;
+    this.rank = 1;
+    this.medal = 0;
+    this.success = false;
+    this.brightness = 0;
+    this.ghost = ghost;
+    this.trace = { step: 2, points: [0, 0] };
+    this.score = 0;
+    this.strength = event.special ? 1 : { D: 0.73, C: 0.88, B: 1, A: 1.12, S: 1.2 }[grade] || 1;
+    const size = { road: 6, circuit: 5, cross: 3, duel: 1 }[event.type] || 0;
+    const playerSlot = Math.floor((size + 1) * 0.65);
+    const grid = (slot) => (Math.floor(size / 2) - Math.floor(slot / 2)) * 8 + (slot % 2 ? 0 : 2);
+    const place = (d, slot, model) => {
+      d.model = model;
+      d.meters = size ? grid(slot) : 0;
+      d.pose = coursePoint(course, d.meters);
+      d.pose.bounds = bounds[model];
+      d.preference = slot % 2 ? 1 : -1;
+      d.lane = size ? (slot % 2 ? 1 : -1) * Math.min(2.3, d.pose.half * 0.59) : 0;
+      d.pose.x += d.pose.uy * d.lane;
+      d.pose.y -= d.pose.ux * d.lane;
+      return d;
+    };
+    this.ai = Array.from({ length: size }, (_, i) => {
+      const factor =
+        (0.98 + (i % 2) * 0.008 + Math.floor(i / 2) * 0.024) * (difficulty[setting] || difficulty.normal);
+      return place(driver(i, 0, factor), i < playerSlot ? i : i + 1, entrants[event.class][i]);
+    });
+    this.chase = event.special === 'horses' || event.special === 'plane';
+    this.fieldSize = size + (this.chase ? 2 : 1);
+    this.rank = size ? playerSlot + 1 : this.fieldSize;
+    this.auto = place(driver(7, 0, 1.18 + 0.035 * 'DCBAS'.indexOf(grade)), playerSlot, playerModel);
+    this.grid = [...this.ai, this.auto];
+    this.checks = [];
+    const spacing = event.points ? 0 : Math.max(320, Math.min(1300, course.length / 10));
+    if (event.points)
+      for (let i = 0; i < course.parts.length; i++) {
+        const part = course.parts[i];
+        if ((i + 1) % event.gateStep === 0 || i === course.parts.length - 1)
+          this.checks.push(part.start + part.len);
+      }
+    else {
+      for (let s = spacing; s < course.length - 70; s += spacing) this.checks.push(s);
+      this.checks.push(course.length);
+    }
+    this.gate = coursePoint(course, this.checks[0]);
+    this.limit = event.special === 'sunset' ? 342 : event.medals[0];
+    this.rival = this.chase ? (event.special === 'plane' ? 99 : 23) : 0;
+    this.radius = event.points ? 45 : 17;
+    this.barrier = 0;
+    this.closures = [];
+    for (let at = 88; at < course.length - 15; at += 430) this.closures.push(at);
+    this.closesAt = 0;
+    this.lavaFill = 0;
+    this.lavaFront = 13;
+    this.stormWidth = 25;
+    this.stormDensity = 0;
+    this.sunAltitude = 13;
+  }
+  step(dt, car, { autopilot = false, field, combo = 0 } = {}) {
+    if (this.phase === 'result') return;
+    if (this.phase === 'countdown') {
+      this.count -= dt;
+      if (this.count > 0) return;
+      this.phase = 'running';
+    }
+    const route = this.course,
+      e = this.event;
+    if (!autopilot) {
+      const center = coursePoint(route, route.progress, this.auto.center);
+      this.auto.meters = route.progress;
+      this.auto.lane = (car.x - center.x) * center.uy - (car.y - center.y) * center.ux;
+      this.auto.speed = Math.abs(car.speed);
+      Object.assign(this.auto.pose, {
+        x: car.x,
+        y: car.y,
+        ux: Math.sin(car.heading),
+        uy: Math.cos(car.heading),
+      });
+    }
+    // 手动车已进入对手占据的空间时，由接触响应推离，避免对手横跳到另一条车道。
+    for (const rival of this.ai) advanceDriver(rival, this, dt, field, this.grid, autopilot ? null : this.auto);
+    if (autopilot) {
+      advanceDriver(this.auto, this, dt, field, this.ai);
+      const { pose, speed } = this.auto;
+      if (pose) {
+        car.x = pose.x;
+        car.y = pose.y;
+        car.heading = Math.atan2(pose.ux, pose.uy);
+        car.speed = speed;
+        car.vx = pose.ux * speed;
+        car.vy = pose.uy * speed;
+        if (e.special === 'aurora') {
+          // 自动驾驶在冰面交替摆尾，连段与手动车共用侧滑角判定。
+          const yaw = Math.sin(this.elapsed * 0.85) * 0.36 * Math.min(1, speed / 18);
+          car.heading += yaw;
+          car.slip = Math.abs(Math.sin(yaw));
+        } else car.slip = 0;
+      }
+    }
+    this.elapsed += dt;
+    const offset = follow(route, car.x, car.y);
+    const progress = route.progress;
+    this.rank = 1;
+    for (const d of this.ai) if (d.finish || d.meters > progress + 1) this.rank++;
+    if (e.type === 'rally' && this.trace.points.length / 2 <= this.elapsed / this.trace.step) {
+      if (this.trace.points.length >= 960) {
+        this.trace.points = this.trace.points.filter((_, i) => i % 4 < 2);
+        this.trace.step *= 2;
+      }
+      const q = coursePoint(route, progress);
+      this.trace.points.push(
+        Math.round(progress),
+        Math.round(((car.x - q.x) * q.uy - (car.y - q.y) * q.ux) * 10),
+      );
+    }
+    const distance = Math.hypot(car.x - this.gate.x, car.y - this.gate.y);
+    if (!autopilot) {
+      for (const d of this.ai) {
+        if (d.finish || !bodyOverlap(this.auto.pose, d.pose)) continue;
+        const dx = car.x - d.pose.x,
+          dy = car.y - d.pose.y;
+        const side = dx * d.pose.uy - dy * d.pose.ux,
+          front = dx * d.pose.ux + dy * d.pose.uy;
+        const a = Math.abs(this.auto.pose.ux * d.pose.uy - this.auto.pose.uy * d.pose.ux);
+        const b = Math.abs(this.auto.pose.ux * d.pose.ux + this.auto.pose.uy * d.pose.uy);
+        const across =
+          d.pose.bounds.width +
+          this.auto.pose.bounds.width * b +
+          this.auto.pose.bounds.length * a -
+          Math.abs(side);
+        const along =
+          d.pose.bounds.length +
+          this.auto.pose.bounds.length * b +
+          this.auto.pose.bounds.width * a -
+          Math.abs(front);
+        const lateral = across < along;
+        const push = lateral
+          ? Math.sign(side || 1) * (across + 0.01)
+          : Math.sign(front || -1) * (along + 0.01);
+        car.x += push * (lateral ? d.pose.uy : d.pose.ux);
+        car.y += push * (lateral ? -d.pose.ux : d.pose.uy);
+        this.auto.pose.x = car.x;
+        this.auto.pose.y = car.y;
+        car.vx *= 0.94;
+        car.vy *= 0.94;
+        car.impact = 0.8;
+        d.speed *= 0.98;
+      }
+    }
+    const previous = this.next ? this.checks[this.next - 1] : 0;
+    const finish = this.next === this.checks.length - 1;
+    const plane = (car.x - this.gate.x) * this.gate.ux + (car.y - this.gate.y) * this.gate.uy;
+    if (
+      distance < this.radius &&
+      (!finish || plane >= -0.001) &&
+      (e.points || progress > this.checks[this.next] - this.radius - 8)
+    ) {
+      this.next++;
+      this.missed = 0;
+      if (this.next < this.checks.length) this.gate = coursePoint(route, this.checks[this.next]);
+    } else if (progress > this.checks[this.next] + this.radius || offset > (e.points ? 110 : 23))
+      this.missed += dt;
+    else this.missed = 0;
+    if (this.missed > 7 || offset > (e.points ? 250 : 95)) {
+      const safe = coursePoint(route, previous);
+      car.reset?.(safe.x, safe.y, Math.atan2(safe.ux, safe.uy));
+      this.auto.meters = previous;
+      this.auto.speed = 0;
+      route.index = safe.index;
+      route.progress = previous;
+      this.missed = 0;
+    }
+    const t = this.elapsed / this.limit;
+    if (this.chase) {
+      const lead = this.rival - progress;
+      const cruise = e.special === 'horses' ? 20 : 24;
+      const desired =
+        e.special === 'horses'
+          ? 28 + 6 * Math.sin(this.elapsed * 0.09)
+          : 72 + 78 * Math.cos(this.elapsed * 0.085);
+      const speed = clamp(
+        this.auto.speed + (desired - lead) * 0.5,
+        cruise * 0.62,
+        e.special === 'horses' ? 40 : cruise * 1.65,
+      );
+      const sprint = e.special === 'horses' ? 0.955 : 0.85;
+      const finishRun = clamp((progress / route.length - sprint) / 0.025, 0, 1);
+      this.rival = Math.min(route.length, this.rival + dt * (speed + (cruise - speed) * finishRun));
+      this.rank = progress < this.rival ? 2 : 1;
+    }
+    if (e.special === 'aurora') {
+      this.brightness = clamp(0.095 + Math.pow(Math.max(0, combo - 1), 1.35) * 0.42, 0.055, 1);
+      this.score += this.brightness * Math.max(0, progress - (this.lastProgress || 0));
+      this.lastProgress = progress;
+    }
+    if (e.special === 'lava' && this.barrier < this.closures.length) {
+      const gap = this.closures[this.barrier] - progress;
+      if (!this.closesAt && gap < 175) this.closesAt = this.elapsed + 5 + Math.max(0, gap) / 19;
+      this.lavaFill = this.closesAt ? clamp(1 - (this.closesAt - this.elapsed) / 14, 0, 1) : 0;
+      this.lavaFront = 13 - this.lavaFill * 20;
+      if (gap < -6) {
+        this.barrier++;
+        this.closesAt = 0;
+      }
+    }
+    if (e.special === 'storm') {
+      this.stormDensity = clamp(Math.max(t, progress / route.length), 0, 1);
+      this.stormWidth = 25 - 18 * this.stormDensity;
+    }
+    if (e.special === 'sunset') this.sunAltitude = 13 * Math.max(0, 1 - this.elapsed / this.limit);
+    const lost =
+      (['plane', 'horses'].includes(e.special) &&
+        this.rival >= route.length &&
+        this.next < this.checks.length) ||
+      (e.special === 'lava' &&
+        this.barrier < this.closures.length &&
+        ((this.closesAt > 0 && this.elapsed > this.closesAt) ||
+          (Math.abs(this.closures[this.barrier] - progress) < 2.8 &&
+            -this.auto.lane > this.lavaFront + 0.4))) ||
+      (e.special === 'sunset' && this.elapsed >= this.limit) ||
+      (e.special === 'storm' && (t >= 1 || offset > this.stormWidth));
+    if (lost || this.next === this.checks.length) {
+      if (!lost && autopilot && this.auto.finish) this.elapsed = this.auto.finish;
+      if (!lost && !autopilot && this.prev && plane >= 0) {
+        const oldPlane =
+          (this.prev.x - this.gate.x) * this.gate.ux + (this.prev.y - this.gate.y) * this.gate.uy;
+        if (oldPlane < 0) this.elapsed -= (dt * plane) / (plane - oldPlane);
+      }
+      if (!lost) this.rank = 1 + this.ai.filter((d) => d.finish && d.finish < this.elapsed).length;
+      this.phase = 'result';
+      this.success = !lost && (e.special !== 'aurora' || this.score / route.length >= 0.28);
+      if (e.intro && this.rank > 1) this.success = false;
+      this.medal = this.success ? e.medals.filter((n) => this.elapsed <= n).length : 0;
+    }
+    this.prev = { x: car.x, y: car.y };
+  }
+  ghostPoint() {
+    if (!this.ghost) return null;
+    const { step, points } = this.ghost,
+      t = this.elapsed / step,
+      i = Math.floor(t) * 2;
+    if (!points || i + 3 >= points.length) return null;
+    const f = t % 1,
+      q = coursePoint(this.course, points[i] + (points[i + 2] - points[i]) * f);
+    const side = (points[i + 1] + (points[i + 3] - points[i + 1]) * f) * 0.1;
+    q.x += q.uy * side;
+    q.y -= q.ux * side;
+    return q;
+  }
+}

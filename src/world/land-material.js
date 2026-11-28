@@ -1,0 +1,452 @@
+import { parkingGLSL } from './reynis-parking.js';
+import { basaltGLSL } from './basalt.js';
+import { localSunlightGLSL } from './sunlight.js';
+import { mountainLightGLSL } from './mountain-light.js';
+import { mineralPools } from './geothermal.js';
+import { meadowGLSL, meadowTerrain, meadowLowTerrain } from './meadow-ground.js';
+import { frozenGroundGLSL } from './frozen-ground.js';
+import { shoreGroundGLSL } from './shore-ground.js';
+import { volcanicGLSL } from './volcanic-ground.js';
+import { photoGLSL } from './photo-ground.js';
+import { fordGLSL } from './ford.js';
+import { airGLSL, shadowGLSL, beamGLSL } from './climate.js';
+import { palette } from './classes.js';
+
+export const landMaterial = `
+${airGLSL}
+#if LOW_TERRAIN == 1
+#define detailLevel 0.
+#endif
+${shadowGLSL}
+${beamGLSL}
+${fordGLSL}
+in vec3 local,landNormal;in vec2 xy,coastal;in float altitude,ridgeLight,terrainBend;
+out vec4 pixel;
+${mountainLightGLSL}
+${localSunlightGLSL}
+${photoGLSL}
+${basaltGLSL}
+${mineralPools}
+${volcanicGLSL}
+${shoreGroundGLSL}
+uniform vec2 carXY,carDir,origin;
+${frozenGroundGLSL}
+uniform bool debugMap,reflecting;uniform sampler2D lakeMirror;
+uniform vec2 hydroSize,aoSize;
+float mapByte(ivec2 p,vec2 size,int offset){
+ ivec2 k=clamp(p,ivec2(0),ivec2(size)-1);
+ int i=offset+k.x+k.y*int(size.x),w=textureSize(geoMaps,0).x;
+ return texelFetch(geoMaps,ivec3(i%w,i/w,3),0).r;
+}
+float ambientMap(vec2 p){
+ ivec2 a=ivec2(floor(p));vec2 f=fract(p);int offset=int(hydroSize.x*hydroSize.y);
+ return mix(mix(mapByte(a,aoSize,offset),mapByte(a+ivec2(1,0),aoSize,offset),f.x),
+            mix(mapByte(a+ivec2(0,1),aoSize,offset),mapByte(a+1,aoSize,offset),f.x),f.y);
+}
+uniform mat4 mirrorMatrix;uniform float mirrorHeight,mirrorValid;
+const vec3 palette[10]=vec3[10](${palette.map((c) => 'vec3(' + c.map((n) => (n / 255).toFixed(4)).join(',') + ')').join(',')});
+${parkingGLSL}
+float reynisSand(vec2 p){
+ return float(p.x>497280. && p.x<498160. && p.y<322090.)*
+   (1.-smoothstep(-6.,2.,p.y-322088.+.33*(p.x-497730.)))*(1.-smoothstep(8.,14.,altitude));
+}
+float weight(ivec4 ids,vec4 w,int code){return dot(vec4(equal(ids,ivec4(code))),w);}
+${meadowGLSL}
+#if LOW_TERRAIN == 1
+void main(){
+ int id=int(classAt(xy));
+ if(debugMap){pixel=vec4(palette[id],1.);return;}
+ vec3 V=normalize(cameraPosition-local),N=normalize(landNormal);
+ float d=length(cameraPosition-local);
+ vec2 frame=mountainSurface(N,d);
+ float coast=localCoast(xy,(255.*coastGrid((xy-gridOrigin)/200.)-127.)*3.);
+ float sea=(1.-smoothstep(-2.,2.,coast))*(1.-smoothstep(1.8,5.,altitude));
+ vec4 broad=texture(field,xy*.008);
+ float snow=snowRetention(max(float(id==9),max(winter,smoothstep(950.,1220.,altitude))),N,frame.x,broad.r,broad.a);
+ bool parking=reynisParking(xy);
+ int baseLayer=id==4||coast<16.||reynisSand(xy)>.5||parking?1:id==3||id==8?2:id==5?0:3;
+ int layer=id==2?8:id==9||snow>.65?7:baseLayer;
+ vec2 groundMeters=vec2(local.x,-local.z);
+ float plantPixel=max(length(dFdx(groundMeters)),length(dFdy(groundMeters)));
+ vec2 uv=groundMeters*.22+fract(origin*.22);
+ vec3 ground=texture(photoGround,vec3(uv,float(layer))).rgb;
+ if(layer==7&&id!=9&&snow<.94)
+   ground=mix(texture(photoGround,vec3(uv,float(baseLayer))).rgb,ground,smoothstep(.35,.94,snow));
+ float grain=broad.r;
+ vec3 dry=surveyColor(ground,islandColor(xy),(.32+.56*smoothstep(12.,260.,d))*(1.-snow)*float(layer<7));
+ ${meadowLowTerrain}
+ volcanicLow(dry,xy,altitude,N,d,id,(1.-snow)*(1.-mossHabitat)*float(layer!=1&&layer<7),broad);
+ vec4 lowResponse=vec4(.5,.5,.78,1.);
+ float surge=sin(seconds*.85+.45*sin(xy.x*.02));
+ float reach=5.8+5.5*surge,wetEdge=reach;
+ vec3 train=vec3(0.);
+ if(coastal.x>0. && coast> -117. && coast<80. && altitude<8.){
+   train=seaTrain(xy,coast,seconds);
+   reach=mix(reach,swashReach(train.z,train.y,coastal.y),coastal.x);
+   wetEdge=max(reach,mix(wetEdge,swashReach(train.z+1.1,train.y,coastal.y)-.7,coastal.x));
+ }
+ float damp=beachMoisture(coast,altitude,wetEdge,broad.a);
+ if(layer==1&&!parking){
+   vec4 clods=texture(field,groundMeters*.083+fract(origin*.083));
+   volcanicSand(dry,lowResponse,groundMeters,origin,coast,altitude,max(wetness,damp),1.-snow,d,broad,clods);
+ }
+ if(coastal.x>0. && xy.x>600000. && coast<75. && altitude<17. && id!=8){
+   float shingle=coastal.x*(1.-smoothstep(14.,68.,coast))*(1.-smoothstep(6.,17.,altitude))*(1.-snow);
+   dry=mix(dry,vec3(.31,.34,.34)*(.56+.78*broad.a+.34*ground.g)*(1.-.32*max(wetness,damp)),.76*shingle);
+ }
+ frozenLand(dry,N,xy,snow,float(id==2),d);
+ float openSky=ambientMap((xy-gridOrigin)/800.)*(1.-.17*smoothstep(.016,.19,-frame.x));
+ float visibility=localSunlight(local);
+ vec3 col=mountainLight(dry*(.86+.28*grain),max(0.,dot(N,sun)),visibility,openSky);
+ if(coast<22. && altitude<7.){
+   float film=(1.-smoothstep(wetEdge-2.,wetEdge+5.,coast))*damp;
+   col=mix(col,horizonColor(-V)*.72,film*(.05+.52*pow(1.-max(0.,V.y),4.)));
+ }
+ if(sea>.01 || id==1){
+   float hydro=id==1?mapByte(ivec2(floor((xy-gridOrigin)/400.)),hydroSize,0)*255.:0.;
+   float channel=step(.5,hydro);
+   float direction=(mod(floor(hydro+.5),128.)-1.)*6.283185/126.-3.14159;
+   vec2 flow=channel>.5?vec2(cos(direction),sin(direction)):vec2(.914,.406);
+   vec2 p=groundMeters+(origin-vec2(500000.,400000.));
+   vec2 rip=texture(field,p*.042+vec2(-seconds*.018,seconds*.009)).ra-.5;
+   vec2 tilt=waterSlope(p,flow,channel,sea,seconds,broad,rip,d)*mix(1.,.43+.68*coastal.y,coastal.x*sea);
+   vec3 wn=normalize(vec3(-tilt.x,1.,tilt.y)),R=reflect(-V,wn);
+   float cosine=clamp(mix(V.y,dot(V,wn),.56),0.,1.);
+   vec3 body=mix(vec3(.075,.15,.16),vec3(.39,.415,.393),channel*step(127.5,hydro))*(.16+.84*daylight);
+   vec3 water=mix(body,horizonColor(R),.039+.78*pow(1.-cosine,4.));
+   water+=daylight*vec3(.74,.66,.53)*pow(max(0.,dot(R,sun)),90.)*(1.-cloud*.82)*visibility;
+   if(id==1&&winter>.01)water=frozenWater(water,xy,V,flow,1.,channel,d,visibility);
+   col=mix(col,water,id==1?1.:sea);
+ }
+ if(coastal.x>0. && coast<20. && coast> -117. && altitude<5.){
+   float lace=texture(photoGround,vec3(uv*.42+vec2(0.,seconds*.024),10.)).g;
+   float foam=coastalFoam(train,coast,reach,coastal.y,lace,broad.r,wind);
+   col=mix(col,illuminate(vec3(.89,.92,.91),max(.2,sun.y),visibility),coastal.x*foam*(1.-smoothstep(1.8,5.,altitude)));
+ }
+ col=fordWater(col,local,V);
+ vec2 p=xy-carXY;
+ col*=1.-.28*exp(-pow(abs(dot(p,vec2(carDir.y,-carDir.x))),2.)*1.3-pow(abs(dot(p,carDir)),2.)*.28);
+ col+=vec3(1.,.84,.62)*headlights(dot(p,carDir),dot(p,vec2(carDir.y,-carDir.x)))*(1.-daylight);
+ pixel=vec4(haze(col,-V,d,altitude),1.);
+}
+#else
+void main(){
+ if(patchVisible&&!reflecting&&!patchPass){
+   vec2 r=(xy-reliefRegion.xy)/reliefRegion.w;
+   // 补丁边缘和底层三角形的折线不完全重合，留一格重叠以封住掠视山坡上的像素缝。
+   if(min(min(r.x,r.y),reliefRegion.z-1.-max(r.x,r.y))>1.)discard;
+ }
+ int id=int(classAt(xy));if(debugMap){pixel=vec4(palette[id],1);return;}
+ if(reflecting && altitude<mirrorHeight+.35)discard;
+ vec3 V=normalize(cameraPosition-local),n=normalize(landNormal);
+ float dist=length(cameraPosition-local);
+ vec2 frame=mountainSurface(n,dist);
+ float slope=1.-n.y;
+ mat2 rot=mat2(.81,.586,-.586,.81);
+ vec4 basin=texture(field,rot*xy*.000071);
+ vec4 macro=texture(field,xy*.00039+basin.ra*.69);
+ vec4 middle=texture(field,rot*xy*.0068+macro.ra*.67+basin.ar*.48);
+ float aerial=smoothstep(135.,850.,dist);
+ middle=mix(middle,.55*macro+.45*basin,aerial*.78);
+ vec2 uvLocal=vec2(local.x,-local.z);
+ vec4 stones=texture(field,rot*uvLocal*.031+fract(rot*origin*.031)+middle.ar*.23);
+ vec4 clods=texture(field,uvLocal*.083+fract(origin*.083)+stones.ar*.065);
+
+ vec2 grid=(xy-gridOrigin)/100.+(middle.ar-.5)*.28;
+ vec2 base=gridOrigin+floor(grid)*100.,f=smoothstep(.0,1.,fract(grid));
+ ivec4 ids=ivec4(classAt(base),classAt(base+vec2(100,0)),classAt(base+vec2(0,100)),classAt(base+100.));
+ vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+ float coast=(255.*coastGrid((xy-gridOrigin)/200.)-127.)*3.;
+ coast=localCoast(xy,coast);
+ float shoreNoise=coastalRelief?7.+(middle.r-.5)*1.8:middle.r*6.+macro.r*10.;
+ float fjordCoast=coastal.x*float(xy.x>600000.);
+ shoreNoise+=fjordCoast*(1.-smoothstep(0.,80.,abs(coast)))*(10.*(middle.r-.5)+5.*(stones.a-.5));
+ float sea=1.-smoothstep(-2.,2.,coast+shoreNoise-8.);
+ float sandCover=max(weight(ids,w,4),1.-smoothstep(9.,45.,coast+shoreNoise-8.));
+ if(coastalRelief && altitude<13.)sandCover=max(sandCover,1.-smoothstep(25.,80.,coast));
+ float carpark=float(reynisParking(xy));
+ sandCover=max(sandCover,max(reynisSand(xy),carpark));
+ float ice=weight(ids,w,2),snow=weight(ids,w,9);
+ float rock=weight(ids,w,3);
+ float westLava=(1.-smoothstep(365000.,390000.,xy.x))*(1.-smoothstep(412000.,438000.,xy.y));
+ float moss=clamp(weight(ids,w,5)+rock*westLava+weight(ids,w,6)*westLava*.65,0.,1.);
+ vec3 facet=normalize(cross(dFdx(local),dFdy(local)));
+ if(facet.y<0.)facet=-facet;
+ float cliff=1.-smoothstep(.67,.88,mix(n.y,min(n.y,facet.y),.20*(1.-smoothstep(50.,420.,dist))));
+ vec2 provinces=volcanicProvinces(xy);
+ float rhyolite=provinces.x,hot=provinces.y;
+ float lagoonShore=1.-smoothstep(1600.,4800.,length(xy-vec2(637702.,397165.)));
+ sandCover=max(sandCover,lagoonShore*(1.-smoothstep(8.,40.,altitude)));
+ moss*=1.-sandCover;
+ float crest=smoothstep(960.-autumn*350.,1260.-autumn*350.,altitude+macro.r*155.-cliff*165.);
+ float snowCover=snowRetention(max(max(snow,crest),winter),n,frame.x,basin.r,middle.a);
+ float steep=cliff*(1.-max(ice,snowCover));
+ float urban=weight(ids,w,8);
+ float weights[9];
+ weights[0]=moss;weights[1]=sandCover;weights[2]=max(rock*(1.-moss),urban);
+ weights[3]=max(.001,1.-moss-rock-sandCover-urban);weights[4]=0.;
+ weights[5]=rhyolite*max(rock,cliff);weights[6]=hot;
+ weights[7]=snowCover;weights[8]=ice;
+ for(int i=0;i<5;i++)weights[i]*=(1.-max(hot,rhyolite*rock));
+ for(int i=0;i<7;i++)weights[i]*=(1.-max(ice,snowCover));
+ int first=0,second=1;
+ for(int i=1;i<9;i++)if(weights[i]>weights[first])first=i;
+ second=first==0?1:0;
+ for(int i=0;i<9;i++)if(i!=first&&weights[i]>weights[second])second=i;
+ vec2 baseUV=uvLocal*.29+fract(origin*.29);
+ vec2 macroUV=rot*xy*.011+(macro.ar-.5)*.9+(basin.ra-.5)*2.;
+ vec2 du=dFdx(uvLocal)*.29,dv=dFdy(uvLocal)*.29;
+ // 在地表混合的可变循环外求导，让相邻片元选取一致的纹理层级。
+ vec2 wanderUV=macroUV*.041;
+ vec2 wanderDx=dFdx(wanderUV),wanderDy=dFdy(wanderUV);
+ vec2 wander=vec2(0.);
+ if(dist<155. && detailLevel>=.5)
+   wander=textureGrad(field,wanderUV,wanderDx,wanderDy).ra*(1.-smoothstep(80.,155.,dist));
+ Footprint broadUV=footprint(macroUV+wander*2.8),toneUV=footprint(macroUV*.126+wander);
+ Sample material=Sample(vec3(0.),vec4(.5,.5,.78,.96),0.);
+ float mw=first==0?1.:0.;
+ int layers=steep>=.999?0:(weights[second]>.008?2:1);
+ for(int i=0;i<layers;i++){
+   int id=i==0?first:second;
+   Sample layer=scan(id,baseUV,du,dv,broadUV,toneUV,dist);
+   if(i==0)material=layer;
+   else{
+     float share=weights[second]/(weights[first]+weights[second]);
+     float blend=smoothstep(.12,.88,share+(layer.height-material.height)*.43);
+     material.color=mix(material.color,layer.color,blend);
+     material.response=mix(material.response,layer.response,blend);
+     mw=mix(mw,second==0?1.:0.,blend);
+   }
+ }
+ vec3 col=material.color*(.94+.24*basin.r+.28*macro.r);
+ col*=mix(vec3(1.),vec3(1.11,.71,.47),mw*autumn*(.49+.51*middle.r));
+ col*=mix(vec3(1.),vec3(.82,.95,.80),float(first==3)*(.28+.46*macro.r));
+ float bare=1.-max(snowCover,ice);
+ float medium=smoothstep(10.,220.,dist);
+ vec2 surveyUV;
+ vec3 aerialColor=islandColor(xy,surveyUV);
+ float inland=lakeBoundary(xy,base,ids,weight(ids,w,1),surveyUV,aerialColor,dist)*(1.-smoothstep(.002,.048,slope));
+ vec3 substrate=col;
+ col=surveyColor(col,aerialColor,(.34+.53*medium)*bare*(1.-carpark));
+ float grainLight=dot(substrate,vec3(.25,.61,.14));
+ col*=1.+bare*medium*clamp((grainLight-.30)*1.1,-.19,.23);
+ float snowRelief=.79+.30*dot(aerialColor,vec3(.25,.61,.14));
+ col*=mix(1.,snowRelief,max(ice,snowCover));
+ col*=mix(vec3(1.),vec3(1.13,.89,.66),autumn*bare*(mw+float(first==3))*.65);
+ ${meadowTerrain}
+ if(steep>.001){
+   vec3 rockNormal=normalize(mix(n,facet,.18*(1.-smoothstep(50.,420.,dist))));
+   vec3 wall=basaltFace(vec3(xy.x,altitude,-xy.y),rockNormal);
+   col=mix(col,surveyColor(wall,aerialColor,.44*medium),steep);
+   material.response=mix(material.response,vec4(.5,.5,.78,.96),steep);
+ }
+ volcanicSurface(col,material.response,grassyRelief,xy,altitude,n,frame.x,dist,
+   vec4(max(0.,moss-mossHabitat)*(1.-steep),rock*(1.-moss)*(1.-steep),rhyolite*max(rock,cliff),hot)*bare*(1.-carpark)*(1.-max(sea,inland)),macro,stones,clods);
+ silicaSinter(col,grassyRelief,xy,stones,clods,bare*(1.-carpark));
+ float craterZone=1.-smoothstep(95.,152.,length(xy-vec2(407930.,394450.)));
+ col=mix(col,col*vec3(1.44,.79,.67)+vec3(.085,.014,.008),craterZone*.84*(1.-winter));
+ float swashPhase=seconds*.85+sin(xy.x*.02)*.45;
+ float fringe=coast+shoreNoise-8.;
+ float retreat=max(sin(swashPhase),max(.87*sin(swashPhase-.65),.72*sin(swashPhase-1.32)));
+ float reach=5.8+5.5*sin(swashPhase),wetEdge=5.8+5.5*retreat;
+ vec3 train=vec3(0.);
+ vec2 swashRip=vec2(.5);
+ if(coastal.x>0. && coast> -117. && coast<80. && altitude<8.){
+   train=seaTrain(xy,coast,seconds);
+   float front=swashReach(train.z,train.y,coastal.y);
+   reach=mix(reach,front,coastal.x);
+   wetEdge=mix(wetEdge,max(front,swashReach(train.z+1.1,train.y,coastal.y)-.7),coastal.x);
+   if(abs(fringe)<28. && dist<220.){
+     vec2 incoming=swellDirection(xy);
+     float along=dot(xy-vec2(500000.,400000.),vec2(-incoming.y,incoming.x));
+     vec2 uv=vec2(along*.064,fringe*.19+seconds*.058);
+     swashRip=texture(field,uv+vec2(middle.r*.27,-.28*sin(train.z))).rg;
+     float fingers=(3.2*(swashRip.x-.5)+1.25*sin(along*.36+middle.a*2.+seconds*.27))*
+                    (1.-smoothstep(95.,220.,dist))*(1.-smoothstep(17.,28.,abs(fringe)));
+     reach+=coastal.x*fingers;
+     wetEdge+=coastal.x*fingers;
+   }
+ }
+ float damp=beachMoisture(fringe,altitude,wetEdge,clods.a);
+ float wet=max(wetness,damp*sandCover);
+ float sand=clamp(sandCover*bare*(1.-max(sea,inland))*(1.-carpark)*(1.-steep),0.,1.);
+ float sandHeight=volcanicSand(col,material.response,uvLocal,origin,fringe,altitude,wet,sand,dist,middle,clods);
+ col*=1.-wet*(.31-.21*sand)*(1.-snowCover);
+ vec2 detailN=(material.response.rg-.5)*2.;
+ n=normalize(n+vec3(detailN.x,0.,-detailN.y)*(1.-smoothstep(80.,400.,dist))*(.66+cliff*.7));
+ float reliefHeight=grassyRelief+sandHeight;
+ vec3 dx=dFdx(local),dy=dFdy(local);
+ vec3 acrossSlope=cross(dy,n),alongSlope=cross(n,dx);
+ float area=dot(dx,acrossSlope);
+ vec3 gradient=(acrossSlope*dFdx(reliefHeight)+alongSlope*dFdy(reliefHeight))*sign(area)/max(abs(area),.00001);
+ n=normalize(n-clamp(gradient,vec3(-.48),vec3(.48)));
+ // 细屑积存在实测凹坡，裸露岩肩和坡脚保留各自的底色。
+ float hollow=smoothstep(.012,.16,-frame.x),shoulder=smoothstep(.018,.19,frame.x);
+ float upland=smoothstep(.02,.16,slope)*bare*(1.-inland)*(1.-sea)*(1.-carpark);
+ float talus=upland*hollow*(.24+.40*rock)*(.65+.35*macro.r);
+ col=mix(col,col*vec3(.82,.84,.84)+vec3(.034,.024,.018),talus);
+ col*=1.+upland*(.08*shoulder-.07*hollow);
+ float hillCover=bare*(1.-max(inland,sea))*(1.-max(urban,sandCover))*(1.-max(hot,rhyolite));
+ float turf=clamp(weight(ids,w,6)+weight(ids,w,7)+moss,0.,1.)*(1.-.76*max(vegetationCover.r,vegetationCover.g));
+ rockOutcrops(col,n,xy,altitude,frame.x,slope,hillCover*(1.-steep*.55),turf,dist,macro);
+ frozenLand(col,n,xy,snowCover,ice,dist);
+ float landAO=ambientMap((xy-gridOrigin)/800.);
+ float openSky=landAO*(1.-.19*hollow)*(.88+.12*max(0.,n.y));
+ vec2 lightUV=sunlightUV(local);
+ float localWeight=sunlightCoverage(lightUV);
+ float visibility=localWeight>0.?mappedSunlight(lightUV,local.y):1.;
+ if(localWeight<1.)visibility=mix(mountainShadow(dist,frame.y)*cloudShade(xy),visibility,localWeight);
+ visibility*=castVisibility(local);
+ float diffuse=max(0.,dot(sun,n));
+ col=mountainLight(col,diffuse,visibility,openSky)*material.response.a;
+ if(fjordCoast>.001 && fringe<86. && altitude<17.){
+   // 湾内滩脊的向海脚部被潮水浸暗，较高的砾石舌依坡面和冲沟间断露出。
+   float terrace=fringe-11.*(middle.a-.5)-23.*(macro.r-.5);
+   float toe=1.-smoothstep(12.,69.,terrace);
+   float coverage=fjordCoast*toe*(1.-smoothstep(6.,17.,altitude))*(1.-max(sea,inland))*bare*(1.-urban);
+   float blocks=smoothstep(.26,.74,.43*middle.a+.28*macro.r+.29*stones.a+frame.x*.21);
+   vec3 pebble=textureGrad(photoGround,vec3(uvLocal*.51+fract(origin*.51),9.),du*(.51/.29),dv*(.51/.29)).rgb;
+   float chips=dot(pebble,vec3(.25,.61,.14));
+   vec3 debris=mix(vec3(.209,.238,.248),vec3(.426,.449,.441),blocks)*(.62+1.20*chips);
+   float tide=(1.-smoothstep(wetEdge-.5,wetEdge+7.,terrace))*(1.-smoothstep(.8,6.,altitude));
+   col=mix(col,illuminate(debris*(1.-.40*max(wetness,tide)),diffuse,visibility),coverage*(.48+.50*blocks));
+ }
+ vec3 R=reflect(-V,n);
+ float fres=pow(1.-max(0.,dot(V,n)),4.);
+ col+=wet*(horizonColor(R)*fres*(1.-material.response.b*.7)*.53+vec3(1.,.83,.65)*pow(max(0.,dot(R,sun)),72.)*.58*visibility)*daylight;
+ if(sand>.01 && fringe<100. && altitude<8.){
+   float film=(1.-smoothstep(wetEdge-2.5,wetEdge+4.,fringe+1.9*(stones.a-.5)))*damp;
+   vec3 filmN=normalize(vec3((swashRip.x-.5)*.14,1.,(swashRip.y-.5)*.14));
+   vec3 ray=reflect(-V,filmN);ray.y=max(.035,ray.y);
+   vec3 sheen=skyColor(normalize(ray),visibility);
+   float wash=coastal.x*(1.-smoothstep(18.,32.,abs(fringe)));
+   film*=mix(1.,.56+.44*smoothstep(.27,.70,swashRip.y),wash);
+   col=mix(col,sheen*.86,sand*film*(.045+.74*fres));
+ }
+ if(carpark>.5)col=illuminate(texture(photoGround,vec3(uvLocal*.73,2.)).rgb*vec3(.68,.66,.65),diffuse,visibility);
+ vec2 sk=xy-vec2(474557.9,336455.6);
+ float riverAlong=dot(sk,vec2(-.551,-.834)),across=dot(sk,vec2(.834,-.551));
+ float bend=riverAlong*.31+8.*sin(riverAlong*.019);
+ float skBank=smoothstep(-8.,14.,riverAlong)*(1.-smoothstep(255.,286.,riverAlong))*(1.-smoothstep(21.,50.,abs(across-bend)));
+ float apron=max(skBank,1.-smoothstep(122.,158.,length(xy-vec2(450974.4,346034.6))));
+ if(apron>.001 && slope<.36){
+   vec3 stone=texture(photoGround,vec3(xy*.64,skBank>.01?9.:2.)).rgb;
+   col=mix(col,illuminate(stone*vec3(.72,.74,.73),diffuse,visibility),apron*(1.-snowCover));
+   inland*=1.-apron;
+ }
+ vec2 kf=xy-vec2(296191.56,498726.18);
+ float creekBank=(1.-smoothstep(22.,51.,length(kf)));
+ if(creekBank>.001){
+   vec3 grassy=texture(photoGround,vec3(xy*.21,0.)).rgb;
+   float gravel=smoothstep(-2.,3.,dot(kf,vec2(.315,-.949)))*
+      (1.-smoothstep(7.,13.,abs(dot(kf,vec2(.95,.31)))));
+   vec3 bank=mix(grassy*vec3(.93,1.10,.75),texture(photoGround,vec3(xy*.43,9.)).rgb,gravel);
+   col=mix(col,illuminate(bank,diffuse,visibility),creekBank*(1.-snowCover));
+   inland*=1.-creekBank;
+ }
+ float water=max(inland,sea*(1.-smoothstep(1.1,4.2,altitude)));
+ if((water>.015||abs(coast)<38.)&&!reflecting){
+   float code=mapByte(ivec2(floor((xy-gridOrigin)/400.)),hydroSize,0)*255.;
+   float channel=step(.5,code),river=channel*inland;
+   float dir=(mod(floor(code+.5),128.)-1.)*6.283185/126.-3.14159;
+   vec2 flow=code>.5 ? vec2(cos(dir),sin(dir)) : vec2(.914,.406);
+   float t=seconds*(.57+.72*wind+channel);
+   vec2 waterP=uvLocal+(origin-vec2(500000.,400000.));
+   vec2 k=vec2(dot(waterP,flow),dot(waterP,vec2(-flow.y,flow.x)));
+   vec2 ripple=texture(field,k*vec2(.046,.085)+vec2(-t*.032,t*.011)).ra-.5;
+   vec2 slopeXY=waterSlope(waterP,flow,river,sea,t,middle,ripple,dist);
+   float swell=filteredWave(k.x*.17+k.y*.047-seconds*.73+macro.r*3.5);
+   float localSea=coastal.x*sea*(1.-inland);
+   if(localSea>.001){
+     vec2 incoming=swellDirection(xy);
+     slopeXY*=mix(1.,.43+.68*coastal.y,localSea);
+     slopeXY+=localSea*coastal.y*incoming*.054*filteredWave(dot(waterP,incoming)*.061-seconds*.62+macro.r*2.8);
+   }
+   vec3 wn=normalize(vec3(-slopeXY.x,1.,slopeXY.y));
+   vec3 reflected=reflect(-V,wn);reflected.y=abs(reflected.y);
+   float farWater=smoothstep(180.,2600.,dist);
+   vec3 env=mix(skyColor(reflected,visibility),horizonColor(reflected)*vec3(.76,.86,.92),.12+.49*farWater);
+   float fjord=localSea*float(xy.x>600000.);
+   if(mirrorValid>.5 && max(inland,fjord)>.2 && abs(altitude-mirrorHeight)<8.){
+     vec4 uv=mirrorMatrix*vec4(local.x,mirrorHeight,local.z,1.);
+     vec2 st=uv.xy/uv.w*.5+.5+wn.xz*vec2(.028,.035);
+     if(uv.w>0.&&all(greaterThan(st,vec2(.004)))&&all(lessThan(st,vec2(.996)))){
+       float border=min(min(st.x,st.y),1.-max(st.x,st.y));
+       vec4 mirror=texture(lakeMirror,st);
+       float strength=mix(.53,.84-.25*coastal.y,fjord)*smoothstep(.004,.10,border);
+       env=env*(1.-mirror.a*strength)+mirror.rgb*strength;
+     }
+   }
+   float turbidity=river*step(127.5,code);
+   vec3 deep=mix(mix(vec3(.059,.154,.177),vec3(.093,.207,.205),river),vec3(.46,.47,.424),turbidity);
+   float cosine=clamp(mix(V.y,dot(V,wn),.59),0.,1.);
+   float reflectance=.034+(.89-.11*sea)*pow(1.-cosine,4.2);
+   deep=mix(deep,vec3(.177,.283,.292),inland*lagoonShore*.90);
+   vec3 waterBody=deep*(.14+.86*daylight);
+   float shelf=localSea*(1.-smoothstep(3.,82.,-fringe));
+   vec3 shallowsColor=vec3(.123,.245,.237)*(.78+.39*middle.r+.18*stones.a);
+   waterBody=mix(waterBody,illuminate(shallowsColor,max(.24,sun.y),visibility),shelf*(.32+.38*max(0.,V.y)));
+   float bar=clamp(.59*middle.r+.41*stones.a,0.,1.);
+   float nearBank=1.-smoothstep(.48,.87,inland);
+   float clearBed=river*(1.-turbidity)*(.26+.63*bar)+inland*nearBank*(1.-river);
+   vec3 bed=mix(vec3(.129,.142,.122),vec3(.32,.291,.231),stones.g)*(.75+.36*clods.r);
+   if(clearBed>.025 && dist<185.){
+     vec2 st=uvLocal*.63+fract(origin*.63)+wn.xz*.075;
+     vec3 cobbles=textureGrad(photoGround,vec3(st,9.),du*(.63/.29),dv*(.63/.29)).rgb;
+     float transmission=clearBed*(1.-smoothstep(80.,185.,dist))*(.47+.39*max(V.y,0.));
+     waterBody=mix(waterBody,illuminate(cobbles*vec3(.64,.78,.74),diffuse,visibility),transmission);
+   }
+   vec3 liquid=mix(waterBody,env,reflectance*(1.-.20*river));
+   float shower=rain*(1.-smoothstep(20.,110.,dist));
+   if(shower>.015){
+     vec2 drops=uvLocal*1.3+fract(origin*1.3);
+     vec2 cell=floor(drops),p=fract(drops)-.5;
+     float seed=texture(field,(cell+floor(origin*1.3))*.013).a;
+     float age=fract(seconds*1.93+seed*13.);
+     float r=length(p-(seed-.5)*.25);
+     float rim=1.-smoothstep(.018,.032+clamp(fwidth(r),0.,.12),abs(r-age*.40));
+     liquid+=vec3(.056,.064,.070)*shower*(1.-age)*rim*daylight;
+   }
+   float shallows=(1.-smoothstep(11.,125.,length(local.xz-fordCenter)))*inland;
+   if(shallows>.001){
+     vec3 cobbles=texture(photoGround,vec3(uvLocal*.42+ripple*.014,2.)).rgb;
+     liquid=mix(liquid,mix(illuminate(cobbles*vec3(.61,.72,.67),diffuse,visibility),deep*(.2+.8*daylight),.21+.2*turbidity),shallows*.90);
+   }
+   liquid+=vec3(.67,.63,.53)*pow(max(0.,dot(reflected,sun)),mix(145.,82.,farWater))*(1.-cloud*.75)*daylight*visibility*(1.-.82*farWater);
+   liquid=mix(liquid,vec3(.69,.71,.68)*(.34+.66*daylight),river*turbidity*smoothstep(.54,.82,stones.a+.17*swell)*.67);
+   float riffle=smoothstep(.63,.88,.5+.40*ripple.x+.22*swell+.27*(bar-.42));
+   liquid+=vec3(.13,.15,.14)*river*riffle*daylight;
+   liquid=frozenWater(liquid,xy,V,flow,inland,channel,dist,visibility);
+   float shore=water+(stones.r-.5)*.033+(clods.a-.5)*.010;
+   float bank=smoothstep(.426,.49,shore)*(1.-smoothstep(.495,.55,shore))*inland;
+   col=mix(col,illuminate(bed*vec3(.72,.74,.70),diffuse,visibility),bank*(1.-winter)*.84);
+   float waterAA=max(clamp(fwidth(shore),.004,.036),coastal.x*(1.-inland)*.36);
+   col=mix(col,liquid,smoothstep(.50-waterAA,.50+waterAA,shore));
+   float phase=fringe-sin(swashPhase)*5.5;
+   if(coastal.x>0. && coast>-116. && coast<20. && altitude<6.){
+     float wash=texture(photoGround,vec3(uvLocal*.083+fract(origin*.083)+vec2(seconds*.024,-seconds*.036),10.)).g;
+     float foam=coastalFoam(train,fringe,reach,coastal.y,.29*stones.r+.71*wash,.45*middle.r+.55*swashRip.x,wind);
+     float breaker=smoothstep(-106.,-64.,coast)*(1.-smoothstep(-8.,3.,coast));
+     float face=breaker*coastal.x*coastal.y*train.y*smoothstep(-.28,.79,cos(train.x-.58))*(1.-foam);
+     float faceLight=clamp(1.-facet.y,0.,1.)*(.65+.35*dot(-V.xz,sun.xz));
+     col=mix(col,mix(vec3(.075,.20,.21),vec3(.18,.48,.39),faceLight)*(.24+.76*daylight),face*.77);
+     col=mix(col,illuminate(vec3(.91,.94,.92),max(.2,sun.y),visibility),foam*coastal.x*(1.-smoothstep(2.,6.,altitude)));
+   }
+   if(coastal.x<1. && fringe>-190. && fringe<80. && altitude<4.1){
+     float aa=min(16.,fwidth(coast));
+     float foam=exp(-abs(phase+4.)/(3.5+aa))+.69*exp(-abs(phase+22.+7.*swell)/(4.+aa))+.41*exp(-abs(phase+48.+11.*swell)/(4.+aa));
+     float breaker=sin(fringe*.22-seconds*1.15+middle.r*2.4);
+     foam+=smoothstep(.61,.93,breaker)*smoothstep(-94.,-14.,fringe)*(1.-smoothstep(-3.,4.,fringe))*.65;
+     foam*=(.58+.42*clods.r)*(1.-smoothstep(1.3,4.1,altitude));
+     col=mix(col,vec3(.83,.87,.87)*(.15+.85*daylight),(1.-coastal.x)*min(.89,foam*(.24+.91*stones.r)));
+   }
+ }
+ col=fordWater(col,local,V);
+ vec2 p=xy-carXY;float along=dot(p,carDir),side=dot(p,vec2(carDir.y,-carDir.x));
+ col*=1.-.29*exp(-side*side*1.3-along*along*.28);
+ float lamps=headlights(along,side);
+ col+=(col*(1.2+1.3*clods.a)+vec3(.37,.36,.30))*lamps*(1.-daylight);
+ pixel=vec4(haze(col,-V,dist,altitude),1);
+}
+#endif
+`;

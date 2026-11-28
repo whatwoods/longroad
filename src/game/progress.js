@@ -1,0 +1,180 @@
+export const levelXP = (level) => Math.round(75 * (level - 1) ** 1.93);
+export function levelOf(xp) {
+  let level = 1;
+  while (level < 50 && xp >= levelXP(level + 1)) level++;
+  return level;
+}
+
+export const payouts = {
+  road: [4600, 320],
+  circuit: [4800, 340],
+  rally: [3900, 300],
+  cross: [4100, 300],
+  expedition: [9200, 700],
+  duel: [4500, 330],
+  showcase: [6200, 450],
+  speed: [900, 85],
+  zone: [1100, 115],
+  drift: [1100, 115],
+  jump: [900, 85],
+  sight: [1500, 175],
+  relic: [1000, 220],
+  hotspring: [1200, 160],
+  camp: [1800, 200],
+  roadBook: [700, 120],
+};
+export function newProgress(car = 'D') {
+  return {
+    xp: 0,
+    money: 0,
+    km: 0,
+    auroraKm: 0,
+    offKm: 0,
+    water: 0,
+    jumps: 0,
+    near: 0,
+    topChain: 0,
+    won: 0,
+    races: 0,
+    earned: 0,
+    intro: 0,
+    owned: [...new Set(['D', car])],
+    camps: [],
+    discoveries: [],
+    badges: [],
+    roads: [],
+    finishes: {},
+    best: {},
+    ghosts: {},
+    setup: {},
+    liveries: [],
+    climate: null,
+    coverage: '',
+    daily: null,
+    streak: 0,
+    lastDay: '',
+    ring: null,
+    certificate: null,
+  };
+}
+export function reward(p, money, xp) {
+  p.money += Math.round(money);
+  p.earned += Math.round(money);
+  p.xp += Math.round(xp);
+}
+export function award(p, kind, multiplier = 1) {
+  const [money, xp] = payouts[kind];
+  reward(p, money * multiplier, xp * multiplier);
+  return [Math.round(money * multiplier), Math.round(xp * multiplier)];
+}
+const goals = [
+  ['km', '行驶', 12, 'km'],
+  ['offKm', '越野', 2, 'km'],
+  ['jumps', '飞跃', 3, '次'],
+  ['races', '完赛', 1, '场'],
+  ['near', '擦身', 2, '次'],
+  ['xp', '经验', 650, 'XP'],
+];
+export function dateKey(d = new Date()) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+export function dailyBook(p, today = dateKey()) {
+  if (p.daily?.date !== today) {
+    if (p.lastDay && Date.parse(today) - Date.parse(p.lastDay) > 86400000) p.streak = 0;
+    let seed = Number(today.replace(/-/g, ''));
+    const options = goals.slice(),
+      tasks = [];
+    while (tasks.length < 3) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const [key, name, target, unit] = options.splice(seed % options.length, 1)[0];
+      tasks.push({ key, name, target, unit, start: p[key], done: false });
+    }
+    p.daily = { date: today, tasks, done: false };
+  }
+  for (const t of p.daily.tasks) if (p[t.key] - t.start >= t.target) t.done = true;
+  if (!p.daily.done && p.daily.tasks.every((t) => t.done)) {
+    p.daily.done = true;
+    p.streak = Date.parse(today) - Date.parse(p.lastDay) === 86400000 ? p.streak + 1 : 1;
+    p.lastDay = today;
+    reward(p, 2500, 250);
+  }
+  return p.daily;
+}
+const milestones = [
+  ['km', '上路', 10],
+  ['km', '百公里', 100],
+  ['km', '长途旅人', 1000],
+  ['km', '横贯全岛', 3000],
+  ['water', '初次涉水', 1],
+  ['water', '河床常客', 20],
+  ['auroraKm', '极光之下', 10],
+  ['offKm', '荒原车辙', 10],
+  ['offKm', '远离柏油', 100],
+  ['jumps', '四轮离地', 1],
+  ['jumps', '飞跃山脊', 30],
+  ['near', '擦肩而过', 10],
+  ['topChain', '连续漂移', 1000],
+  ['topChain', '掌控节奏', 5000],
+  ['won', '冲线', 1],
+  ['won', '十场胜利', 10],
+  ['races', '老车手', 48],
+  ['earned', '第一桶金', 100000],
+  ['earned', '百万克朗', 1000000],
+  ['streak', '三日路书', 3],
+];
+export const badges = [
+  ...milestones.map(([key, name, n]) => [name, (p) => p[key] >= n]),
+  ['出营', (p) => p.camps.length >= 1],
+  ['八方营火', (p) => p.camps.length === 8],
+  ['收藏家', (p) => p.owned.length >= 8],
+  ['全车库', (p) => p.owned.length === 14],
+  ['筑路人', (p) => p.roads.length >= 10],
+  ['道路志', (p) => p.roads.length >= 120],
+  ['环岛一周', (p) => !!p.certificate],
+  ['满天星', (p) => Object.values(p.best).filter((v) => v.stars === 3).length >= 30],
+  [
+    '南岸风景',
+    (p, sites) =>
+      sites
+        .filter((s) => s.kind === 'sight' && s.region === 'south')
+        .every((s) => p.discoveries.includes(s.id)),
+  ],
+  [
+    '四十封明信片',
+    (p, sites) => sites.filter((s) => s.kind === 'sight').every((s) => p.discoveries.includes(s.id)),
+  ],
+];
+export function checkBadges(p, sites) {
+  for (const [name, earned] of badges) {
+    if (!p.badges.includes(name) && earned(p, sites)) {
+      p.badges.push(name);
+      reward(p, 0, 100);
+    }
+  }
+}
+
+export function settleRace(p, event, seconds, place, medal, success) {
+  const best = p.finishes[event.id],
+    pb = success && (!best || seconds < best.seconds);
+  if (!success) return { money: 0, xp: 0, unlock: '', pb: false, before: p.xp };
+  const before = p.xp;
+  p.races++;
+  if (place === 1) p.won++;
+  const [money, xp] = award(p, event.special ? 'showcase' : event.type, [0.45, 0.75, 1, 1.25][medal]);
+  p.finishes[event.id] = {
+    seconds: Math.min(best?.seconds ?? Infinity, seconds),
+    medal: Math.max(best?.medal || 0, medal),
+    place: Math.min(best?.place ?? Infinity, place),
+  };
+  let unlock = '';
+  if (event.intro && place === 1 && p.intro < 4) {
+    if (!p.owned.includes('C')) p.owned.push('C');
+    p.intro = 4;
+    unlock = '拉力掀背';
+  }
+  return { money, xp, unlock, pb, before };
+}

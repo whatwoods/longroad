@@ -1,0 +1,1221 @@
+:root {
+  --basalt: rgba(13, 15, 18, 0.74);
+  --basalt-solid: #0f1215;
+  --line: rgba(238, 243, 245, 0.14);
+  --ice: #eef3f5;
+  --ice-2: rgba(238, 243, 245, 0.62);
+  --ice-3: rgba(238, 243, 245, 0.32);
+  --lava: #ff5a1f;
+  --lava-deep: #d9420c;
+  --sign: #1d5fb4;
+  --sign-deep: #164a8e;
+  --bronze: #c98b57;
+  --silver: #c4ccd2;
+  --gold: #f2c14e;
+  --blur: blur(14px) saturate(1.2);
+  --font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --r: 3px;
+}
+.panel {
+  background: var(--basalt);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-radius: var(--r);
+  border-top: 2px solid var(--line);
+}
+.panel.lava {
+  border-top-color: var(--lava);
+}
+.panel.sign {
+  border-top-color: var(--sign);
+}
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  border-radius: var(--r);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff;
+  border: 0;
+}
+.btn.primary {
+  background: var(--lava);
+}
+.btn.nav {
+  background: var(--sign);
+}
+.btn.ghost {
+  background: rgba(238, 243, 245, 0.1);
+  color: var(--ice);
+}
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--basalt);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+.icon-btn svg,
+.ico {
+  width: 22px;
+  height: 22px;
+  stroke: var(--ice);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 路牌：冰岛蓝底白字，白色内框 */
+.roadsign {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--sign);
+  padding: 8px 16px 8px 8px;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px var(--sign),
+    inset 0 0 0 4px #fff,
+    0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.shield {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--sign);
+  font-weight: 900;
+  font-size: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.roadsign .name {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.roadsign .dist {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+.hud-pause {
+  position: absolute;
+  top: 50px;
+  left: 16px;
+  z-index: 5;
+}
+.landscape .hud-pause {
+  top: 14px;
+  left: 44px;
+}
+.minimap {
+  position: absolute;
+  left: 16px;
+  bottom: 150px;
+  width: 128px;
+  height: 128px;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: rgba(13, 15, 18, 0.62);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+.landscape .minimap {
+  bottom: 24px;
+  left: 44px;
+  width: 116px;
+  height: 116px;
+}
+.speed {
+  position: absolute;
+  right: 20px;
+  bottom: 150px;
+  text-align: right;
+}
+.landscape .speed {
+  bottom: 118px;
+  right: 48px;
+}
+.speed .v {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+.speed .u {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ice-2);
+  letter-spacing: 0.12em;
+  margin-top: 4px;
+}
+.speed .rpm {
+  width: 120px;
+  height: 4px;
+  background: var(--ice-3);
+  margin: 8px 0 0 auto;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.speed .rpm i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--ice);
+}
+.toast-top {
+  position: absolute;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.landscape .toast-top {
+  top: 16px;
+}
+
+.chip {
+  height: 40px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--basalt);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  font-size: 14px;
+  font-weight: 700;
+}
+.chip.on {
+  background: var(--ice);
+  color: #0f1215;
+}
+.chip.on .ico {
+  stroke: #0f1215;
+}
+.sheet {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 28px;
+  padding: 16px;
+}
+.sheet .hd {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.sheet h3 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.sheet .sub {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.btns {
+  display: flex;
+  gap: 8px;
+}
+.btns .btn {
+  flex: 1;
+}
+
+.pause {
+  position: absolute;
+  inset: 0;
+  padding: 110px 16px 36px;
+  display: flex;
+  flex-direction: column;
+}
+.where {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.tile {
+  height: 112px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 800;
+}
+.tile svg {
+  width: 28px;
+  height: 28px;
+  stroke: var(--ice);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tile.go {
+  grid-column: 1/3;
+  height: 72px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  font-size: 20px;
+  background: var(--lava);
+  border-top-color: var(--lava);
+}
+.tile.go svg {
+  stroke: #fff;
+  fill: #fff;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1217;
+  color: var(--ice);
+  font: 15px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+}
+button {
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+button:active:not(:disabled) {
+  filter: brightness(1.3);
+}
+[hidden] {
+  display: none !important;
+}
+#world,
+#hud,
+#map,
+#chart,
+.overlay,
+#loading {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#hud {
+  pointer-events: none;
+}
+#hud button {
+  pointer-events: auto;
+  touch-action: none;
+}
+#mini {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#camera-button {
+  position: absolute;
+  top: var(--bar-top, max(50px, env(safe-area-inset-top)));
+  left: calc(var(--bar-l, 16px) + 52px);
+}
+.hud-pause {
+  top: var(--bar-top, max(50px, env(safe-area-inset-top)));
+  left: var(--bar-l, 16px);
+}
+.toast-top {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  z-index: 4;
+  animation: slide 0.18s ease-out;
+}
+.toast-top.exit {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.dist {
+  white-space: nowrap;
+}
+.shield:empty {
+  display: none;
+}
+@keyframes slide {
+  from {
+    opacity: 0;
+    margin-top: -12px;
+  }
+  to {
+    opacity: 1;
+    margin-top: 0;
+  }
+}
+.overlay {
+  background: rgba(8, 10, 12, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.pause {
+  padding-top: max(95px, calc(var(--bar-top, 44px) + 46px));
+  overflow: auto;
+}
+.where {
+  align-self: flex-start;
+}
+.tiles {
+  min-height: 0;
+}
+.tile {
+  text-align: left;
+  color: var(--ice);
+}
+.tile svg {
+  flex-shrink: 0;
+}
+.tile.go {
+  background: var(--lava);
+}
+#map {
+  background: #0b1217;
+}
+.map-top {
+  position: absolute;
+  top: var(--bar-top, max(50px, env(safe-area-inset-top)));
+  left: var(--bar-l, 16px);
+  right: var(--bar-r, 110px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.map-top button {
+  pointer-events: auto;
+}
+.sheet {
+  bottom: var(--host-bottom, max(28px, env(safe-area-inset-bottom)));
+  max-width: 470px;
+}
+.sheet h3 {
+  margin: 0;
+}
+.sheet .shield {
+  background: var(--sign);
+  color: white;
+}
+.sheet .btns {
+  margin-top: 14px;
+}
+.settings {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: var(--bar-top, 50px);
+  max-width: 480px;
+  max-height: calc(100% - 68px);
+  overflow: auto;
+  padding: 14px;
+}
+.settings header,
+.settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.settings header {
+  justify-content: flex-start;
+}
+.settings h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.settings label {
+  border-bottom: 1px solid var(--line);
+}
+.settings select {
+  background: var(--basalt-solid);
+  border: 1px solid var(--line);
+  height: 38px;
+}
+.settings input {
+  accent-color: var(--lava);
+}
+.settings small {
+  display: block;
+  color: var(--ice-2);
+  margin-top: 12px;
+  font-size: 11px;
+}
+#loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0b1217;
+  z-index: 10;
+}
+#loading svg {
+  width: min(78vw, 370px);
+  max-height: 48vh;
+  overflow: visible;
+}
+#loading path,
+#loading use {
+  fill: none;
+  stroke: rgba(238, 243, 245, 0.18);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+#loading use {
+  stroke: var(--ice);
+}
+#loading circle {
+  fill: var(--lava);
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+  font-weight: 800;
+}
+.wordmark b {
+  display: grid;
+  place-items: center;
+  background: var(--sign);
+  border: 3px double white;
+  border-radius: 3px;
+  padding: 1px 10px;
+}
+output {
+  position: absolute;
+  top: 100px;
+  left: 16px;
+  white-space: pre;
+  pointer-events: none;
+  font: 12px/1.5 monospace;
+  text-shadow: 0 1px 3px #000;
+}
+@media (orientation: landscape) {
+  .landscape .hud-pause,
+  .landscape #camera-button {
+    top: var(--bar-top, 14px);
+  }
+  .landscape .hud-pause {
+    left: var(--bar-l, max(44px, env(safe-area-inset-left)));
+  }
+  .landscape #camera-button {
+    left: calc(var(--bar-l, 44px) + 52px);
+  }
+  .landscape .toast-top {
+    max-width: calc(100% - 300px);
+  }
+  .landscape .toast-top .name {
+    font-size: 16px;
+  }
+  .landscape .speed .v {
+    font-size: 52px;
+  }
+  .landscape .speed .rpm {
+    display: none;
+  }
+  .pause {
+    padding: 46px 44px 12px;
+  }
+  .tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .tile,
+  .tile.go {
+    height: clamp(56px, 19vh, 90px);
+  }
+  .tile.go {
+    grid-column: 1/4;
+    height: 46px;
+  }
+  .where {
+    margin-bottom: 8px;
+  }
+  .where .shield {
+    height: 30px;
+    min-width: 30px;
+    font-size: 18px;
+  }
+  .where .name {
+    font-size: 16px;
+  }
+  .map-top,
+  .settings {
+    top: var(--bar-top, 14px);
+  }
+}
+
+body.postcard > :not(#world) { visibility: hidden; }
+
+#journey {
+  font-variant-numeric: tabular-nums;
+  color: var(--ice);
+}
+#chain,
+#activity,
+#entry,
+#racebar,
+#count,
+#checkpoint,
+#freeze,
+#race-result {
+  position: absolute;
+}
+#chain {
+  top: 42%;
+  left: 16px;
+  font-weight: 800;
+  text-shadow: 0 1px 8px #16191c;
+}
+#chain b {
+  color: var(--lava);
+  font-size: 22px;
+}
+#chain strong {
+  display: block;
+  font-size: 28px;
+}
+#chain i,
+#racebar i,
+.xp-track {
+  display: block;
+  background: var(--ice-3);
+  height: 3px;
+  width: 110px;
+  margin-top: 6px;
+}
+#chain em,
+#racebar em,
+.xp-track i {
+  display: block;
+  background: var(--lava);
+  height: 100%;
+}
+#activity {
+  right: 16px;
+  top: 33%;
+  padding: 10px 14px;
+  border-right: 3px solid var(--lava);
+}
+#activity b,
+#activity span {
+  display: block;
+}
+#activity span {
+  color: var(--ice-2);
+  font-size: 14px;
+  margin-top: 3px;
+}
+#entry {
+  bottom: max(28px, env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  padding: 18px 16px 16px;
+  z-index: 6;
+}
+#entry h2 {
+  font-size: 26px;
+  margin: 10px 0;
+}
+.race-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: var(--lava);
+  border-radius: 3px;
+}
+.race-icon svg {
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  width: 28px;
+  height: 28px;
+}
+.tiers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.medal:before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: var(--bronze);
+}
+.medal.tier1:before {
+  background: var(--silver);
+}
+.medal.tier2:before {
+  background: var(--gold);
+}
+.tiers small {
+  margin-left: auto;
+  color: var(--ice-2);
+}
+#entry button {
+  width: 100%;
+}
+#entry button:disabled {
+  background: var(--basalt-solid);
+  color: var(--ice-2);
+}
+#racebar {
+  top: calc(var(--bar-top, 50px) + 50px);
+  left: 16px;
+  right: 16px;
+  display: flex;
+  gap: 7px;
+  align-items: stretch;
+}
+#racebar > div {
+  padding: 6px 12px;
+}
+#racebar strong {
+  font-size: 40px;
+}
+#racebar small {
+  font-size: 18px;
+  color: var(--ice-2);
+}
+#racebar > div:nth-child(2) {
+  flex: 1;
+}
+#racebar b {
+  font-size: 24px;
+}
+#racebar span {
+  float: right;
+  font-size: 14px;
+  margin: 8px 0 0 8px;
+}
+#racebar i {
+  width: 100%;
+  height: 4px;
+}
+#racebar em {
+  background: var(--ice);
+}
+#racebar button {
+  width: 44px;
+  height: 44px;
+  font-size: 25px;
+  background: var(--basalt);
+  color: var(--ice);
+}
+#count,
+#checkpoint {
+  top: 36%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 92px;
+  text-shadow: 0 2px 15px #151819;
+}
+#checkpoint {
+  font-weight: bold;
+  font-size: 20px;
+  padding: 8px 14px;
+  background: var(--basalt);
+}
+#race-result {
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  padding: max(102px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  background: rgba(8, 10, 12, 0.62);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+.placing strong {
+  font-size: 116px;
+  line-height: 0.9;
+}
+.placing span {
+  font-size: 32px;
+  color: var(--ice-2);
+}
+#race-result h2 {
+  font-size: 28px;
+  margin: 12px 0;
+}
+.winnings {
+  margin-top: auto;
+  padding: 16px;
+}
+.winnings section {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: bold;
+}
+.winnings section b {
+  font-size: 20px;
+}
+.winnings section,
+.winnings p {
+  animation: m3-row 0.36s 0.25s both;
+}
+.winnings section:nth-child(2) {
+  animation-delay: 0.52s;
+}
+.winnings p {
+  animation-delay: 0.78s;
+  color: var(--gold);
+}
+.xp-track {
+  width: 100%;
+  height: 5px;
+}
+.xp-track i {
+  transition: width 1s 0.5s;
+}
+.winnings footer {
+  display: flex;
+  gap: 8px;
+}
+.winnings button {
+  flex: 1;
+}
+@keyframes m3-row {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.racing #toast,
+.racing #camera-button {
+  display: none;
+}
+#freeze {
+  z-index: 9;
+  inset: 0;
+  background: var(--basalt-solid);
+  margin: 0;
+  display: grid;
+  align-content: center;
+  padding: 12px;
+}
+#freeze img {
+  width: 100%;
+  border: 5px solid var(--ice);
+}
+#freeze figcaption {
+  font-size: 20px;
+  text-align: right;
+  padding: 8px;
+}
+@media (orientation: landscape) {
+  #entry {
+    left: auto;
+    right: max(44px, env(safe-area-inset-right));
+    width: min(390px, 55vw);
+    bottom: 14px;
+    padding: 12px 16px;
+  }
+  #entry .race-icon {
+    float: left;
+    margin-right: 12px;
+  }
+  #entry h2 {
+    margin: 6px 0 16px;
+  }
+  #racebar {
+    top: var(--bar-top, 14px);
+    left: 104px;
+    right: 148px;
+  }
+  #chain {
+    left: 44px;
+    top: 37%;
+  }
+  #race-result {
+    padding: 22px 44px;
+    flex-direction: row;
+    align-items: center;
+    gap: 20px;
+  }
+  .placing strong {
+    font-size: 92px;
+  }
+  #race-result h2 {
+    font-size: 23px;
+  }
+  .winnings {
+    min-width: 280px;
+    margin: auto 0 auto auto;
+  }
+  #freeze img {
+    width: auto;
+    height: 80vh;
+    margin: auto;
+  }
+}
+.lineup {
+  z-index: 12;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  background: #20272b;
+  padding: 22px 8px 10px;
+  overflow: auto;
+}
+.lineup figure {
+  margin: 0;
+  text-align: center;
+  min-height: 0;
+}
+.lineup canvas {
+  display: block;
+  width: 100%;
+  height: calc(100% - 18px);
+  object-fit: contain;
+}
+.lineup figcaption {
+  font-size: 12px;
+  font-weight: bold;
+}
+.lineup button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+@media (orientation: landscape) {
+  .lineup {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    padding: 24px 16px;
+  }
+}
+.banked {
+  position: absolute;
+  top: 42%;
+  left: 16px;
+  color: var(--ice);
+  animation: m3-bank 0.6s ease-in both;
+}
+@keyframes m3-bank {
+  to {
+    transform: translate(22px, -28vh) scale(0.7);
+    opacity: 0;
+  }
+}
+#entry .race-icon {
+  display: inline-grid;
+  vertical-align: middle;
+  margin-right: 9px;
+  float: none;
+}
+.car-grade {
+  display: inline-block;
+  color: white;
+  font-size: 14px;
+  padding: 3px 8px;
+  border-radius: 2px;
+}
+.grade-D {
+  background: #7d8a94;
+}
+.grade-C {
+  background: #3fb37a;
+}
+.grade-B {
+  background: #3c8de0;
+}
+.grade-A {
+  background: #d8452e;
+}
+.grade-S {
+  background: #8e47d1;
+}
+.race-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--line);
+}
+.race-stats div {
+  background: var(--basalt-solid);
+  padding: 8px 10px;
+}
+.race-stats b,
+.race-stats small {
+  display: block;
+}
+.race-stats b {
+  font-size: 19px;
+}
+.race-stats small {
+  color: var(--ice-2);
+  font-size: 12px;
+}
+#racebar i {
+  position: relative;
+}
+#racebar u {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 8px;
+  background: var(--ice-2);
+}
+.result-medal {
+  display: inline-block;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+.earned-1 {
+  background: var(--bronze);
+}
+.earned-2 {
+  background: var(--silver);
+}
+.earned-3 {
+  background: var(--gold);
+}
+.winnings .new-car {
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  background: rgba(242, 193, 78, 0.14);
+}
+.level-up .xp-track {
+  animation: level-flash 0.43s 1.2s 2 alternate;
+}
+@keyframes level-flash {
+  to {
+    background: var(--gold);
+  }
+}
+@media (orientation: landscape) {
+  #entry .race-icon {
+    width: 32px;
+    height: 32px;
+  }
+  #entry h2 {
+    font-size: 21px;
+    margin: 6px 0;
+  }
+  .race-stats div {
+    padding: 4px 8px;
+  }
+  .tiers {
+    margin: 8px 0;
+  }
+}
+
+#racebar > div:nth-child(2) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: center;
+  align-items: baseline;
+  column-gap: 6px;
+}
+#racebar span {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+#racebar i {
+  grid-column: 1 / -1;
+}
+@media (max-width: 440px) {
+  #racebar[data-event="horses"] b { font-size: 20px; }
+  #racebar[data-event="horses"] span { font-size: 12px; }
+}
+
+/* ===== 虚拟踏板与方向盘：路牌式玻璃板 ===== */
+.pedals {
+  position: absolute;
+  right: var(--bar-r, 16px);
+  bottom: var(--host-bottom, max(30px, env(safe-area-inset-bottom)));
+  display: grid;
+  grid-template-columns: 70px 84px;
+  grid-template-rows: 56px 92px;
+  grid-template-areas: 'hb gas' 'brake gas';
+  gap: 10px;
+}
+.landscape .pedals {
+  right: var(--bar-r, max(44px, env(safe-area-inset-right)));
+  bottom: 18px;
+  grid-template-rows: 50px 84px;
+}
+.pedal {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-top: 3px solid var(--ice-3);
+  border-radius: var(--r);
+  background: linear-gradient(180deg, rgba(30, 34, 38, 0.46), rgba(13, 15, 18, 0.56));
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: inset 0 0 0 1px rgba(238, 243, 245, 0.08), 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: transform 0.06s, background 0.06s;
+  -webkit-tap-highlight-color: transparent;
+}
+.pedal svg {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pedal.on {
+  transform: scale(0.96);
+}
+.pedal.gas {
+  grid-area: gas;
+  border-top-color: var(--lava);
+}
+.pedal.gas svg {
+  width: 44px;
+  height: 66px;
+  stroke: var(--lava);
+  stroke-width: 4.5;
+}
+.pedal.gas.on {
+  background: linear-gradient(180deg, #ff7a45, var(--lava-deep));
+  box-shadow: 0 0 22px rgba(255, 90, 31, 0.55);
+}
+.pedal.gas.on svg {
+  stroke: #fff;
+}
+.pedal[data-key='brake'] {
+  grid-area: brake;
+  border-top-color: var(--ice);
+}
+.pedal[data-key='brake'] svg {
+  width: 40px;
+  height: 40px;
+  stroke: var(--ice);
+  stroke-width: 4.5;
+}
+.pedal[data-key='brake'].on {
+  background: var(--ice);
+  box-shadow: 0 0 18px rgba(238, 243, 245, 0.45);
+}
+.pedal[data-key='brake'].on svg {
+  stroke: var(--basalt-solid);
+}
+.pedal.hb {
+  grid-area: hb;
+  border-top-color: var(--sign);
+}
+.pedal.hb svg {
+  width: 30px;
+  height: 30px;
+  stroke: var(--ice);
+  stroke-width: 1.9;
+}
+.pedal.hb.on {
+  background: var(--sign);
+  box-shadow: 0 0 16px rgba(29, 95, 180, 0.6);
+}
+/* 自动油门时只剩刹车和手刹，排成一列 */
+.pedals.auto {
+  grid-template-columns: 70px;
+  grid-template-areas: 'hb' 'brake';
+}
+.steer {
+  position: absolute;
+  left: var(--bar-l, 16px);
+  bottom: var(--host-bottom, max(30px, env(safe-area-inset-bottom)));
+  width: 72px;
+  height: 72px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+.landscape .steer {
+  display: block;
+  left: calc(var(--bar-l, max(44px, env(safe-area-inset-left))) + 128px);
+  bottom: 18px;
+  width: 60px;
+  height: 60px;
+}
+.wheel {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--ice);
+  stroke-width: 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+  transition: transform 0.09s linear;
+}
+.wheel .hub {
+  fill: rgba(13, 15, 18, 0.6);
+  stroke-width: 4;
+}
+.wheel .mark {
+  stroke: var(--lava);
+  stroke-width: 6;
+}
+/* 踏板块变高后，车速和小地图让位 */
+.speed {
+  bottom: calc(var(--host-bottom, max(30px, env(safe-area-inset-bottom))) + 170px);
+  right: var(--bar-r, 20px);
+}
+.landscape .speed {
+  bottom: 18px;
+  right: calc(var(--bar-r, max(44px, env(safe-area-inset-right))) + 176px);
+}
+.minimap {
+  bottom: calc(var(--host-bottom, max(30px, env(safe-area-inset-bottom))) + 90px);
+}
+.landscape .minimap {
+  bottom: 18px;
+}

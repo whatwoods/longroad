@@ -1,0 +1,100 @@
+import layout from './imagery-layout.json';
+
+// 三角网格角点只平移纹理，保留风纹和岩层方向。显式导数避免过渡边界取错 mip。
+export const photoGLSL = `
+uniform highp sampler2DArray photoResponse;
+uniform sampler2D islandPhoto;
+vec3 islandColor(vec2 p,out vec2 detailUV){
+ detailUV=vec2(-1.);
+ vec2 worldUV=(p-vec2(${layout.island[0]}.,${layout.island[1]}.))/vec2(${layout.island[2]-layout.island[0]}.,${layout.island[3]-layout.island[1]}.);
+ vec2 uv=vec2(worldUV.x,(1.-worldUV.y)*.5);
+ vec2 texel=1./vec2(textureSize(islandPhoto,0));
+ vec3 wide=texture(islandPhoto,clamp(uv,texel,vec2(1.,.5)-texel)).rgb;
+ const vec2 centers[${layout.centers.length}]=vec2[${layout.centers.length}](${layout.centers.map(([x,y]) => 'vec2('+x+'.,'+y+'.)').join(',')});
+ vec2 span=vec2(${layout.width}.,${layout.height}.);
+ vec2 dx=dFdx(p)/span*vec2(1./3.,-.25),dy=dFdy(p)/span*vec2(1./3.,-.25);
+ for(int i=0;i<${layout.centers.length};i++){
+   vec2 local=(p-centers[i])/span+.5;
+   vec2 edge=min(local,1.-local);
+   if(min(edge.x,edge.y)>0.){
+     vec2 st=vec2((float(i%3)+local.x)/3.,.5+(float(i/3)+1.-local.y)*.25);
+     if(min(edge.x,edge.y)>.07)detailUV=st;
+     return mix(wide,textureGrad(islandPhoto,st,dx,dy).rgb,smoothstep(0.,.06,min(edge.x,edge.y)));
+   }
+ }
+ return wide;
+}
+vec3 islandColor(vec2 p){vec2 unused;return islandColor(p,unused);}
+float lakeBoundary(vec2 point,vec2 base,ivec4 ids,float water,vec2 surveyUV,vec3 color,float distanceToEye){
+ if(surveyUV.x<0.||distanceToEye<420.||water<=.005||water>=.995)return water;
+ vec4 wet=vec4(equal(ids,ivec4(1)));
+ float count=dot(wet,vec4(1.));
+ vec2 wetCorner=vec2(wet.y+wet.w,wet.z+wet.w);
+ vec2 wetCenter=wetCorner/count,landCenter=(vec2(2.)-wetCorner)/(4.-count);
+ vec2 toward=wetCenter-landCenter;
+ // 100 米水域格只指示哪一面是岸；在已有卫星图上比较两面的实测颜色，保留湾汊。
+ vec2 scale=vec2(1./(3.*${layout.width}.),-1./(4.*${layout.height}.));
+ vec2 anchor=surveyUV+(base-point)*scale;
+ vec3 lake=textureLod(islandPhoto,anchor+(wetCenter+.34*toward)*100.*scale,.75).rgb;
+ vec3 bank=textureLod(islandPhoto,anchor+(landCenter-.34*toward)*100.*scale,.75).rgb;
+ vec3 delta=lake-bank;
+ float contrast=dot(delta,delta);
+ float match=clamp(.5+dot(color-(lake+bank)*.5,delta)/max(.0001,contrast),0.,1.);
+ float strength=smoothstep(.002,.018,contrast)*smoothstep(420.,1150.,distanceToEye);
+ return mix(water,match,strength*3.8*water*(1.-water));
+}
+// 卫星图负责地块颜色，路面的细节来自近景采样。
+vec3 surveyColor(vec3 ground,vec3 aerial,float strength){
+ float luma=dot(aerial,vec3(.24,.63,.13));
+ float grain=dot(ground,vec3(.24,.63,.13));
+ vec3 tone=aerial*(1.10+.18*(1.-luma))+vec3(.018,.023,.016);
+ return mix(ground,tone*(.77+.81*grain),strength*smoothstep(.016,.07,luma));
+}
+vec2 jitter(vec2 p){
+ vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+ q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);
+}
+struct Sample {vec3 color;vec4 response;float height;};
+struct Footprint {vec2 uv;vec2 dx;vec2 dy;};
+Footprint footprint(vec2 uv){return Footprint(uv,dFdx(uv),dFdy(uv));}
+vec3 macroLayer(Footprint f,int layer){
+ return textureGrad(photoGround,vec3(f.uv,float(layer)),f.dx,f.dy).rgb;
+}
+Sample scan(int layer,vec2 uv,vec2 gradientsX,vec2 gradientsY,Footprint broadUV,Footprint toneUV,float dist){
+ Sample s=Sample(vec3(0.),vec4(.50,.50,.76,.92),0.);
+ if(dist>=155. || detailLevel<.5){
+   vec4 c=textureGrad(photoGround,vec3(uv,float(layer)),gradientsX,gradientsY);
+   s.color=mix(c.rgb,macroLayer(broadUV,layer),.40);
+   s.height=(c.a-.50)*2.;
+ }else{
+ vec2 grid=vec2(xy.x-xy.y*.57735,xy.y*1.1547)*(.29*.68);
+ vec2 base=floor(grid),f=fract(grid);
+ float flip=step(1.,f.x+f.y);
+ vec2 d=vec2(1.-2.*flip);
+ f=mix(f,1.-f,flip);
+ vec2 a=base+flip;
+ vec2 corners[3]=vec2[3](a,a+vec2(d.x,0),a+vec2(0,d.y));
+ vec3 weights=vec3(1.-f.x-f.y,f.x,f.y);
+ weights*=weights;weights/=dot(weights,vec3(1.));
+ vec4 c=vec4(0),r=vec4(0);
+ for(int i=0;i<3;i++){
+   vec3 st=vec3(uv+jitter(corners[i]),float(layer));
+   c+=weights[i]*textureGrad(photoGround,st,gradientsX,gradientsY);
+   r+=weights[i]*textureGrad(photoResponse,st,gradientsX,gradientsY);
+ }
+ vec3 broadColor=macroLayer(broadUV,layer);
+ vec3 landscapeTone=macroLayer(toneUV,layer);
+ vec3 macro=mix(broadColor,landscapeTone,.32+.36*smoothstep(600.,4000.,dist));
+ float broad=.06+.58*smoothstep(23.,490.,dist);
+ s.color=mix(c.rgb,macro,broad);s.response=r;s.height=(c.a-.50)*2.;
+ if(dist>80.){
+   vec4 wide=textureGrad(photoGround,vec3(uv,float(layer)),gradientsX,gradientsY);
+   float fade=smoothstep(80.,155.,dist);
+   s.color=mix(s.color,mix(wide.rgb,broadColor,.40),fade);
+   s.response=mix(s.response,vec4(.50,.50,.76,.92),fade);
+   s.height=mix(s.height,(wide.a-.5)*2.,fade);
+ }
+ }
+ return s;
+}
+`;

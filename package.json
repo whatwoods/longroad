@@ -1,0 +1,17 @@
+{
+  "name": "iceland-ring",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build --mode m3 && python3 tools/package.py",
+    "data": "pnpm --dir tools/data install --frozen-lockfile && node --max-old-space-size=5800 tools/data/build.mjs && node tools/data/check.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@gfx/zopfli": "1.0.15",
+    "vite": "^8.3.8"
+  }
+}

@@ -1,0 +1,375 @@
+import { onHarpaQuay } from './harpa-quay.js';
+import { inParking } from './reynis-parking.js';
+import { DataTexture, RedFormat, RedIntegerFormat, FloatType, UnsignedShortType, NearestFilter } from 'three';
+import { LocalRelief } from './local-relief.js';
+import { residual, tilesPerSide, heightScale, heightBias, detailInner, detailOuter } from './grid.js';
+import { loadImage, readPixels, copyPixels, cropTile } from './png.js';
+
+function tileName(layer, index) {
+  const packed = import.meta.env?.MODE === 'm3' && import.meta.env.PROD;
+  return layer + '-' + index + (packed ? '.webp' : '.png');
+}
+
+export function texture(data, w, h, format = RedFormat, type = FloatType) {
+  const tex = new DataTexture(data, w, h, format, type);
+  tex.magFilter = tex.minFilter = NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+const cells = 128,
+  span = cells * 30,
+  atlasSize = cells * 4;
+export class Geography {
+  constructor(manifest, jobs) {
+    this.jobs = jobs;
+    this.relief = new LocalRelief(this);
+    this.pixelSlices = {};
+    this.files = manifest.core.map(([layer, x, y, w, h, pixelsCRC, sw, sh], i) => ({
+      layer,
+      x,
+      y,
+      w,
+      h,
+      pixelsCRC,
+      sw,
+      sh,
+      name: tileName(layer,i),
+    }));
+    this.images = new Map();
+    const [x, y, e, n] = manifest.bounds;
+    this.x = x;
+    this.y = y;
+    this.w = (e - x) / 200;
+    this.h = (n - y) / 200;
+    this.coarse = new Uint16Array(this.w * this.h).fill(heightBias * heightScale);
+    const layer = this.w * this.h;
+    this.mapLayers = new Uint8Array(layer * 4);
+    this.classes = this.mapLayers.subarray(0, layer * 2);
+    this.coast = this.mapLayers.subarray(layer * 2, layer * 3);
+    this.deltas = new Float32Array(atlasSize * atlasSize);
+    this.heightTex = texture(this.coarse, this.w, this.h, RedIntegerFormat, UnsignedShortType);
+    this.detailTex = texture(this.deltas, atlasSize, atlasSize);
+    this.detailFiles = new Map();
+    this.detailBuffers = [];
+    this.pending = new Set();
+    this.failed = new Map();
+    this.loaded = new Set();
+    this.version = 0;
+    this.verified = 0;
+    this.base800 = new Float32Array((this.w * this.h) / 16);
+    this.fallback = 0;
+    this.focusX = this.focusY = 0;
+
+    for (let i = 0; i < manifest.detail.length; i += 2) {
+      const slot = i / 2;
+      this.detailFiles.set(manifest.detail[i], {
+        name: tileName('detail',Math.floor(slot / tilesPerSide ** 2)),
+        w: 128,
+        h: 128,
+        sx: (slot % tilesPerSide) * cells,
+        sy: (Math.floor(slot / tilesPerSide) % tilesPerSide) * cells,
+        pixelsCRC: manifest.detail[i + 1],
+      });
+    }
+  }
+  key(x, y) {
+    return x + 1024 * y;
+  }
+  image(f) {
+    if (!f.name.startsWith('detail')) return loadImage(f);
+    const hit = this.images.get(f.name);
+    if (hit) {
+      this.images.delete(f.name);
+      this.images.set(f.name, hit);
+      return hit;
+    }
+    const next = loadImage(f);
+    this.images.set(f.name, next);
+    if (this.images.size > 5) this.images.delete(this.images.keys().next().value);
+    return next;
+  }
+  async pixels(file, consume, scratch) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const image = await this.image(file);
+      // 先裁出 128 像素的道路瓦片，防止每次建立 VideoFrame 都同步复制整张图集。
+      const tile = file.sx !== undefined && typeof createImageBitmap === 'function'
+        ? await this.jobs.add(cropTile(file, image), 3, 'pixels')
+        : null;
+      try {
+        const bytes = typeof VideoFrame === 'function' && attempt === 0
+          ? await this.jobs.add(copyPixels(file, tile || image, !!tile, scratch), 3, 'pixels')
+          : null;
+        if (await this.jobs.add(readPixels(file, tile || image, consume, this.pixelSlices, !!tile, bytes), 3, 'pixels')) {
+          this.verified++;
+          return;
+        }
+      } finally {
+        tile?.close();
+      }
+      this.images.delete(file.name);
+      this.fallback++;
+      console.error('地形像素校验失败，重新读取', file.name);
+    }
+    throw Error('地形像素重读失败 ' + file.name);
+  }
+  async loadCore(f, scratch) {
+    const stride = f.layer === 'base' ? this.w / 4 : this.w,
+      base = this.base800,
+      bw = this.w / 4;
+    const levels = Geography.levels;
+    if (f.layer === 'surface') {
+      const packed = new Uint8Array(f.w * f.h);
+      await this.pixels(f, (row, start) => {
+        for (let i = 0; i < row.length; i += 4) packed[start * f.w + i / 4] = row[i];
+      }, scratch);
+      await this.jobs.add(this.unpackSurface(f, packed), 3, 'surface');
+      return;
+    }
+    await this.pixels(f, (row, start) => {
+      for (let j = 0, k = 0; k < row.length; j++) {
+        const y = f.y + start + j,
+          offset = y * stride + f.x,
+          by = Math.floor(y / 4),
+          fy = (y % 4) / 4;
+        for (let i = 0; i < f.w; i++, k += 4) {
+          const idx = offset + i,
+            c = row[k];
+          if (f.layer === 'base') {
+            const v = c * 256 + row[k + 1];
+            base[idx] = v ? v / 2 - 100 : 0;
+          } else if (f.layer === 'coast') this.coast[idx] = c;
+          else if (!c) this.coarse[idx] = heightBias * heightScale;
+          else {
+            const x = f.x + i,
+              bx = Math.floor(x / 4),
+              fx = (x % 4) / 4,
+              a = by * bw + bx;
+            const right = bx === bw - 1 ? 0 : 1,
+              up = by === this.h / 4 - 1 ? 0 : bw;
+            const height =
+              ((1 - fx) * base[a] + fx * base[a + right]) * (1 - fy) +
+              ((1 - fx) * base[a + up] + fx * base[a + up + right]) * fy +
+              levels[c] * 2;
+            this.coarse[idx] = Math.round((height + heightBias) * heightScale);
+          }
+        }
+      }
+    }, scratch);
+  }
+  *unpackSurface(f, packed) {
+    let src = 0,
+      count = 0,
+      value = 0,
+      repeat = false;
+    for (let j = 0; j < f.sh; j++) {
+      let offset = (f.y + j) * this.w + f.x;
+      for (let x = 0; x < f.sw; ) {
+        if (!count) {
+          const cmd = packed[src++];
+          repeat = cmd >= 128;
+          count = (cmd & 127) + 1;
+          if (repeat) value = packed[src++];
+        }
+        const n = Math.min(count, f.sw - x);
+        if (repeat) this.classes.fill(value, offset, offset + n);
+        else {
+          this.classes.set(packed.subarray(src, src + n), offset);
+          src += n;
+        }
+        x += n;
+        offset += n;
+        count -= n;
+      }
+      if (j % 4 === 0) yield;
+    }
+  }
+  async start(progress, focus) {
+    let done = 0;
+    const base = this.files.filter(f => f.layer === 'base');
+    const near = [], far = [];
+    for (const f of this.files) {
+      if (f.layer === 'base') continue;
+      // surface 的一字节存两列 100 m 地类，纵向坐标仍以 100 m 为单位。
+      const yStep = f.layer === 'surface' ? 100 : 200;
+      const x = this.x + f.x * 200, y = this.y + f.y * yStep;
+      const w = (f.sw || f.w) * 200, h = (f.sh || f.h) * yStep;
+      const outside = focus && (focus[0] < x - 85000 || focus[0] > x + w + 85000 ||
+        focus[1] < y - 85000 || focus[1] > y + h + 85000);
+      (outside ? far : near).push(f);
+    }
+    const count = base.length + near.length;
+    // 每条读取队列只占一份 RGBA 工作区，在上一张图完成校验后交给下一张图。
+    const largest = Math.max(...this.files.map(f => f.w * f.h * 4));
+    const buffers = Array.from({ length: 6 }, () =>
+      typeof VideoFrame === 'function' ? new Uint8Array(largest) : null);
+    const load = async (files, visible) => {
+      let i = 0;
+      await Promise.all(
+        buffers.map(async (scratch) => {
+          while (i < files.length) {
+            await this.loadCore(files[i++], scratch);
+            if (visible) progress(++done / count);
+          }
+        }),
+      );
+    };
+    await load(base, true);
+    await load(near, true);
+    if (!far.length) {
+      this.base800 = null;
+      return;
+    }
+    this.startFocus = focus;
+    this.distant = async () => {
+      await load(far, false);
+      this.base800 = null;
+      this.heightTex.needsUpdate = true;
+      this.mapTexture.needsUpdate = true;
+      this.version++;
+    };
+  }
+  stream(x, y) {
+    this.focusX = x;
+    this.focusY = y;
+    // 62 km 的视锥外再留 23 km。离开出生点 10 km 时，提前分帧补全其余地区。
+    if (this.distant && Math.hypot(x - this.startFocus[0], y - this.startFocus[1]) > 10000) {
+      const load = this.distant;
+      this.distant = null;
+      this.pending.add('distant');
+      load().catch(error => {
+        this.failed.set('distant', error.message);
+        console.error(error);
+      }).finally(() => this.pending.delete('distant'));
+    }
+    this.relief.stream(x, y);
+    const tx = Math.floor(x / span),
+      ty = Math.floor(y / span);
+    if (this.tx === tx && this.ty === ty) return;
+    this.tx = tx;
+    this.ty = ty;
+    for (const k of this.loaded)
+      if (!this.wanted(k)) {
+        this.loaded.delete(k);
+        this.clearSlot(k % 1024, Math.floor(k / 1024));
+      }
+    for (const [ox, oy] of [
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+    ]) {
+      const k = this.key(tx + ox, ty + oy),
+        f = this.detailFiles.get(k);
+      if (!f || this.pending.has(k) || this.loaded.has(k) || this.failed.has(k)) continue;
+      this.pending.add(k);
+      // 相邻的九张道路瓦片反复替换，校验和写入图集都结束后才能复用同一块缓冲。
+      const buffer = this.detailBuffers.pop() || {
+        values: new Float32Array(cells * cells),
+        pixels: typeof VideoFrame === 'function' ? new Uint8Array(cells * cells * 4) : null,
+      };
+      const values = buffer.values;
+      this.pixels(f, (row, start) => {
+        for (let i = 0; i < row.length; i += 4) values[start * cells + i / 4] = Geography.levels[row[i]];
+      }, buffer.pixels)
+        .then(() => this.jobs.add(this.install(k, values), 2, 'detail'))
+        .catch((err) => {
+          this.failed.set(k, err.message);
+          console.error(err);
+        })
+        .finally(() => {
+          this.pending.delete(k);
+          if (this.detailBuffers.length < 9) this.detailBuffers.push(buffer);
+        });
+    }
+  }
+  wanted(k) {
+    return Math.abs(this.tx - (k % 1024)) <= 1 && Math.abs(this.ty - Math.floor(k / 1024)) <= 1;
+  }
+  clearSlot(x, y) {
+    const i = (x % 4) * cells,
+      j = (y % 4) * cells;
+    for (let z = 0; z < cells; z++)
+      this.deltas.fill(0, (j + z) * atlasSize + i, (j + z) * atlasSize + i + cells);
+    this.detailTex.needsUpdate = true;
+    this.version++;
+  }
+  *install(k, values) {
+    if (!this.wanted(k)) return;
+    const x = ((k % 1024) % 4) * cells,
+      y = (Math.floor(k / 1024) % 4) * cells;
+    for (let j = 0; j < cells; j++)
+      this.deltas.set(values.subarray(j * cells, j * cells + cells), (y + j) * atlasSize + x);
+    this.loaded.add(k);
+    this.detailTex.needsUpdate = true;
+    this.version++;
+  }
+  coarseHeight(x, y) {
+    const u = (x - this.x) / 200,
+      v = (y - this.y) / 200;
+    if (u < 0 || v < 0 || u >= this.w - 1 || v >= this.h - 1) return 0;
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      k = j * this.w + i,
+      fx = u - i,
+      fy = v - j,
+      d = this.coarse;
+    return (
+      ((1 - fx) * d[k] + fx * d[k + 1]) * (1 - fy) + ((1 - fx) * d[k + this.w] + fx * d[k + this.w + 1]) * fy
+    ) / heightScale - heightBias;
+  }
+  delta(i, j) {
+    if (Math.abs(Math.floor(i / cells) - this.tx) > 1 || Math.abs(Math.floor(j / cells) - this.ty) > 1)
+      return 0;
+    return this.deltas[(j % atlasSize) * atlasSize + (i % atlasSize)];
+  }
+  base(x, y) {
+    let h = this.coarseHeight(x, y);
+    const dist = Math.max(Math.abs(x-this.focusX), Math.abs(y-this.focusY));
+    if (dist < detailOuter) {
+      const u=x/30, v=y/30, i=Math.floor(u), j=Math.floor(v), fx=u-i, fy=v-j;
+      const south=(1-fx)*this.delta(i,j)+fx*this.delta(i+1,j);
+      const north=(1-fx)*this.delta(i,j+1)+fx*this.delta(i+1,j+1);
+      const t=Math.min(1,(detailOuter-dist)/(detailOuter-detailInner));
+      h+=(south+(north-south)*fy)*t*t*(3-2*t);
+    }
+    return this.relief.sample(x,y,h);
+  }
+  waterDepth(x, y) {
+    if (onHarpaQuay(x, y)) return 0;
+    const u = (x - this.x) / 100,
+      v = (y - this.y) / 100,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j;
+    const wet = (ix, iy) => (this.type(this.x + ix * 100, this.y + iy * 100) < 2 ? 1 : 0);
+    const cover =
+      ((1 - a) * wet(i, j) + a * wet(i + 1, j)) * (1 - b) +
+      ((1 - a) * wet(i, j + 1) + a * wet(i + 1, j + 1)) * b;
+    if (cover <= 0.48) return 0;
+    const deeper = cover > 0.99 && wet(i - 1, j) && wet(i + 2, j) && wet(i, j - 1) && wet(i, j + 2);
+    return (cover - 0.48) * 0.82 + (deeper ? 1.15 : 0);
+  }
+  type(x, y) {
+    if (inParking(x, y) || onHarpaQuay(x, y)) return 8;
+    if (this.relief.coastal.value) {
+      const coast = this.relief.sample(x, y, 260, 1);
+      if (coast < -1) return 0;
+      const beach = x > 497280 && x < 498160 && y < 322090 && y < 322088 - .33 * (x - 497730);
+      if ((coast < 46 || beach) && this.base(x, y) < 14) return 4;
+    }
+    const i = Math.round((x - this.x) / 100),
+      j = Math.round((y - this.y) / 100);
+    if (i < 0 || j < 0 || i >= this.w * 2 || j >= this.h * 2) return 0;
+    const pair = this.classes[j * this.w + (i >> 1)];
+    return i % 2 ? pair & 15 : pair >> 4;
+  }
+}
+
+Geography.levels = Float32Array.from({ length: 256 }, (_, i) => residual(i));

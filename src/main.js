@@ -1,0 +1,1218 @@
+import './compat.js';
+import { cameraRange } from './world/camera-fade.js';
+import { lineup } from './game/showroom.js';
+import * as shellUI from './shell/index.js';
+import { journey } from './game/journey.js';
+import { coursePoint } from './game/course.js';
+import { raceWorld } from './game/race-world.js';
+import { roadLife } from './world/road-life.js';
+import { landmarks, sights } from './world/landmarks.js';
+import { geothermal } from './world/geothermal.js';
+import * as T from 'three';
+import { forcedTier, deviceTier, profiles, adaptiveTier } from './quality.js';
+import { project, unproject, convergence } from './world/projection.js';
+import { Geography } from './world/data.js';
+import { Jobs } from './world/jobs.js';
+import { Roads } from './world/roads.js';
+import { Ground } from './world/ground.js';
+import { landscape, atmosphere, clipmapGeometry } from './world/landscape.js';
+import { pavement } from './world/pavement.js';
+import { carGeometry } from './fleet.js';
+import { climate } from './world/climate.js';
+import { createSunlight } from './world/sunlight.js';
+import { photoTextures } from './world/photo-textures.js';
+import { surfaceField } from './world/surface-field.js';
+import { nearGround, icebergs } from './world/near-ground.js';
+import { gpuSamples } from './world/gpu-samples.js';
+import { townShadow } from './world/town-shadow.js';
+import { carReflection } from './world/car-reflection.js';
+import { carHorizon } from './world/car-horizon.js';
+import { fordUniforms } from './world/ford.js';
+import { waterMirror } from './world/water-mirror.js';
+import { precipitation } from './world/precipitation.js';
+import { createSkid } from './gt/skid.js';
+import { Vehicle } from './vehicle.js';
+import { controls } from './controls.js';
+import { surfaces } from './world/classes.js';
+
+import manifest from './generated/manifest.js';
+import graph from './generated/roads.js';
+
+import { cars, carId } from './drivetrain.js';
+import { objects } from './world/objects.js';
+import { spray } from './world/spray.js';
+import { snapRoad, trip, follow, aheadOnRoute } from './world/navigation.js';
+import { airport, itinerary } from './world/itineraries.js';
+import { pilot } from './world/pilot.js';
+import { drivingUI, loadingScreen } from './ui.js';
+import { initStore, writeSave, validate, fresh } from './store.js';
+import { initHost } from './host.js';
+import createAudio from './gtaudio/index.js';
+const params = new URLSearchParams(location.search);
+const timings = {},
+  jobs = new Jobs();
+const loading = document.querySelector('#loading'),
+  canvas = document.querySelector('canvas'),
+  output = document.querySelector('output');
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const spawn = [...airport, 90];
+const rad = Math.PI / 180;
+async function startGame() {
+  const drawProgress = loadingScreen(manifest);
+  if (!window.WebGL2RenderingContext) throw Error('此设备无法使用 WebGL 2');
+  initHost();
+  const edgeCount = graph.edges.length;
+  const stored = await initStore(edgeCount);
+  let settings = stored.settings,
+    id = carId(params.get('car') || stored.car);
+  let visited = Uint8Array.from(atob(stored.visited), (s) => s.charCodeAt(0));
+  await frame();
+  const geo = new Geography(manifest, jobs),
+    roads = new Roads();
+  let boot = true,
+    transferring = false;
+  const pump = new MessageChannel();
+  let scheduled = false;
+  jobs.wake = () => {
+    if (!scheduled && (boot || transferring)) {
+      scheduled = true;
+      pump.port2.postMessage(0);
+    }
+  };
+  pump.port1.onmessage = () => {
+    scheduled = false;
+    if (!boot && !transferring) return;
+    jobs.run(boot ? 4 : 0.65);
+    if (jobs.queue.length) jobs.wake();
+  };
+  const at = params.has('at') ? params.get('at').split(',').map(Number) : stored.at;
+  const requested = forcedTier(params.get('quality')) || settings.quality;
+  const focus = requested === 'low' && !params.has('event')
+    ? project(...(at?.length === 3 && at.every(Number.isFinite) ? at : spawn)) : null;
+  const assetsAt = timings.assetsStartMs = performance.now();
+  const [, , model, field, photos, coarseGeometry, terrainGeometry] = await Promise.all([
+    geo.start((p) => {
+      drawProgress(0.05 + 0.78 * p);
+    }, focus),
+    jobs.add(roads.build(graph), 0, 'roads'),
+    jobs.add(carGeometry(id), 4, 'car'),
+    jobs.add(surfaceField(), 0, 'surfaceField'),
+    photoTextures(),
+    jobs.add(clipmapGeometry(12), 0, 'terrainLow'),
+    jobs.add(clipmapGeometry(), 0, 'terrain'),
+  ]);
+  graph.nodes = null;
+  graph.edges = null;
+  const resources = performance
+    .getEntriesByType('resource')
+    .filter((r) => r.name.includes('/data/') && r.responseEnd > 0);
+  let lastEnd = 0,
+    activeMs = 0;
+  for (const r of resources.sort((a, b) => a.startTime - b.startTime)) {
+    activeMs += Math.max(0, r.responseEnd - Math.max(r.startTime, lastEnd));
+    lastEnd = Math.max(lastEnd, r.responseEnd);
+  }
+  timings.downloadMs = activeMs;
+  drawProgress(0.87);
+  timings.coreReadyMs = performance.now() - assetsAt;
+  timings.decodeMs = jobs.totals.pixels;
+  timings.bootGenerationPeakMs = jobs.peak;
+  timings.bootSlices = { ...jobs.slowest };
+  timings.coreWorkMs = { ...jobs.totals };
+  timings.queueAndIoMs = timings.coreReadyMs - Object.values(jobs.totals).reduce((sum, v) => sum + v, 0);
+  const renderAt = performance.now();
+  const antialias = requested !== 'low';
+  const context = canvas.getContext('webgl2', { antialias, alpha: false, powerPreference: 'high-performance' });
+  if (!context) throw Error('此设备无法使用 WebGL 2');
+  const renderer = new T.WebGLRenderer({
+    context,
+    canvas,
+    antialias,
+    alpha: false,
+    powerPreference: 'high-performance',
+  });
+  timings.contextMs = performance.now() - renderAt;
+  const gpu = gpuSamples(renderer.getContext()),
+    adaptive = adaptiveTier();
+  const deviceProfile = deviceTier(renderer.getContext());
+  let profile =
+    forcedTier(params.get('quality')) || (settings.quality === 'auto' ? deviceProfile : settings.quality);
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio) * profiles[profile].scale);
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(61, 1, 0.22, 62000);
+  scene.fog = new T.FogExp2(0x9daeb9, 0.000045);
+  const sun = new T.Vector3(),
+    light = new T.DirectionalLight(0xffe0ae, 2.1);
+  const ambient = new T.HemisphereLight();
+  light.layers.enable(2);
+  ambient.layers.enable(2);
+  scene.add(light, light.target, ambient);
+  renderer.shadowMap.enabled = profile !== 'low';
+  renderer.shadowMap.type = T.BasicShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  light.castShadow = true;
+  Object.assign(light.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 0.25, far: 200 });
+  light.shadow.camera.updateProjectionMatrix();
+  light.shadow.mapSize.set(768, 768);
+  // 在约 9 厘米的近景阴影像素上，避免斜屋面采到自身的深度。
+  light.shadow.normalBias = .055;
+  light.shadow.bias = -.00008;
+  const env = climate(field, sun, light, ambient);
+  const sunlight = createSunlight(renderer, geo, env);
+  Object.assign(env.u, photos.u);
+  const { setTime, setSeason, setWeather } = env;
+  setSeason(params.get('season') || 'summer');
+  if (params.has('weather')) setWeather(params.get('weather'));
+  setTime(params.has('t') ? Number(params.get('t')) : 20.5);
+  const ground = new Ground(geo, roads, jobs);
+  const horizon = carHorizon(geo);
+  env.u.carHorizon = { value: horizon.tex };
+  const ford = fordUniforms(ground);
+  Object.assign(env.u, ford.u);
+  const land = landscape(scene, geo, ground, env, terrainGeometry),
+    road = pavement(scene, ground, jobs, env);
+  land.lowDetail(profile === 'low');
+  atmosphere(scene, env);
+  const life = roadLife(scene, ground, env);
+  const sites = landmarks(scene, geo, env, jobs);
+  const scenery = objects(scene, ground, jobs, env),
+    particles = spray(scene, env);
+  const detail = nearGround(scene, ground, env, jobs),
+    bergs = icebergs(scene, ground, env),
+    steam = geothermal(scene, ground, env);
+  const mirror = waterMirror(renderer, scene, land, geo),
+    weatherParticles = precipitation(scene, env);
+  const villageShadow = townShadow(renderer, scene, scenery, env.u);
+  const reflections = carReflection(renderer, scene, [land.mesh, land.patch, road.mesh, scenery.root, light, ambient]);
+  Object.assign(env.u, reflections.uniforms);
+  const skid = createSkid({
+    wheels: [
+      [-0.73, -1.22],
+      [0.73, -1.22],
+    ],
+  });
+  scene.add(skid.marks);
+  const effects = {
+    shadows: true,
+    reflection: true,
+    groundCover: true,
+    precipitation: true,
+    cloudShadows: true,
+  };
+  let game;
+  let drawRace = profile === 'low' ? null : raceWorld(scene, ground, jobs, env);
+  let car = new Vehicle(ground, model, id, env);
+  car.setLowDetail(profile === 'low');
+  car.settings = settings;
+  car.customize(stored.progress.setup[id]);
+  let nav = null,
+    drive = null,
+    ui,
+    audio,
+    routeRequest = 0;
+  const tel = { speed: 0, gear: 1 },
+    audioSpec = { pitch: 1, filter: 5000 };
+  let gyro = 0,
+    gyroActive = false,
+    gyroAt = 0;
+  const tiltReading = (e) => {
+    gyro = Math.max(-1, Math.min(1, (e.gamma || 0) / 30));
+  };
+  function gyroChange({ z }) {
+    const now = performance.now(),
+      dt = Math.min(0.25, (now - gyroAt) / 1000);
+    gyroAt = now;
+    gyro = Math.max(-1, Math.min(1, gyro * Math.exp(-dt * 0.08) - z * dt * 1.9));
+  }
+  function tiltControl() {
+    const mt = window.xhs?.miniTool,
+      on = settings.tilt;
+    if (on === gyroActive) return;
+    gyroActive = on;
+    gyro = 0;
+    gyroAt = performance.now();
+    if (mt?.startGyroscope) {
+      if (on) {
+        mt.onGyroscopeChange(gyroChange);
+        mt.startGyroscope({ interval: 'ui' }).catch(() => {});
+      } else {
+        mt.offGyroscopeChange?.(gyroChange);
+        mt.stopGyroscope().catch(() => {});
+      }
+    } else if (on) addEventListener('deviceorientation', tiltReading);
+    else removeEventListener('deviceorientation', tiltReading);
+  }
+  scene.add(car.body);
+  const input = controls(canvas),
+    cam = input.state,
+    smooth = new T.Vector3(),
+    herdCenter = {};
+  let ox = 0,
+    oy = 0,
+    snap = true,
+    mode = settings.camera,
+    alt = 600,
+    viewHeading = 270,
+    photoDistance = 6,
+    photoPitch = -5,
+    photoLat = 0,
+    auto = params.has('auto');
+  let generateMs = 0,
+    generatePeak = 0;
+  let previous = 0,
+    dtMs = 0,
+    frameCount = 0,
+    debugAt = 0,
+    accumulator = 0,
+    misses = 0,
+    aheadMisses = 0,
+    routeMaxError = 0;
+  let playRate = 1,
+    teleportAt = 0,
+    readyMs = null;
+  let postcardSession = false,
+    postcardCamera = null,
+    postcardSave = null;
+  function teleport(lat, lon, heading = 90) {
+    if (![lat, lon, heading].every(Number.isFinite) || Math.abs(lat) >= 90 || Math.abs(lon) > 180)
+      throw Error('坐标必须为有限数');
+    const [x, y] = project(lat, lon);
+    if (!boot) {
+      transferring = true;
+      ui?.clearSign();
+      loading.hidden = false;
+      drawProgress(0.12);
+      input.reset();
+    }
+    game?.resetPosition();
+    life.clear();
+    geo.stream(x, y);
+    car.reset(x, y, (heading - convergence(lon)) * rad);
+    snap = true;
+    accumulator = 0;
+    teleportAt = performance.now();
+    readyMs = null;
+  }
+  function view(v = 'chase', h = 600, bearing = 270, distance = 6, pitch = -5, lateral = 0) {
+    mode = v;
+    alt = h;
+    viewHeading = bearing;
+    photoDistance = distance;
+    photoPitch = pitch;
+    photoLat = lateral;
+    snap = true;
+    land.uniforms.debugMap.value = v === 'surface';
+    car.body.visible = ['chase', 'near'].includes(v) || (v === 'photo' && distance > 0);
+    scenery.root.visible = v !== 'surface';
+    road.mesh.visible = v !== 'surface';
+  }
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    snap = true;
+  }
+  resize();
+  addEventListener('resize', resize);
+  function place(hit, dir = 1) {
+    const ll = unproject(hit.x, hit.y);
+    teleport(...ll, Math.atan2(hit.s.dx * dir, hit.s.dy * dir) / rad + convergence(ll[1]));
+  }
+  if (at?.length === 3 && at.every(Number.isFinite)) teleport(...at);
+  else place(snapRoad(roads, ...project(...airport)));
+  view(mode);
+  function updateView(dt, simulatedTime = 0) {
+    const nx = Math.round(car.x / 1024) * 1024,
+      ny = Math.round(car.y / 1024) * 1024;
+    camera.position.x += ox - nx;
+    camera.position.z += ny - oy;
+    if (ox !== nx || oy !== ny) skid.shift(ox - nx, ny - oy);
+    ox = nx;
+    oy = ny;
+    if (!dt || transferring) env.update(0, car.x, car.y);
+    const x = car.x - ox,
+      z = oy - car.y;
+    car.odometer(game?.progress.km || 0);
+    car.draw(ox, oy, dt);
+    land.update(car.x, car.y, ox, oy, car.heading);
+    const roadStart = performance.now();
+    road.update(car.x, car.y, ox, oy, car.h, car.heading, car.wheels[0], car.body.visible || mode === 'hood');
+    scenery.update(car.x, car.y, ox, oy, profiles[profile].detail);
+    generateMs += performance.now() - roadStart;
+    const tier = profiles[profile].detail;
+    const active = mode !== 'surface';
+    land.mesh.geometry = tier === 0 ? coarseGeometry : terrainGeometry;
+    land.uniforms.ringHalf.value = tier === 0 ? 12 : 32;
+    scene.fog.density = env.u.mist.value * 0.83;
+    scene.fog.color.setRGB(
+      0.34 * env.u.daylight.value + 0.008,
+      0.4 * env.u.daylight.value + 0.014,
+      0.46 * env.u.daylight.value + 0.023,
+    );
+    env.u.detailLevel.value = tier;
+    env.u.movingClouds.value = +(effects.cloudShadows && tier > 0);
+    detail.update(car.x, car.y, ox, oy, tier, active && effects.groundCover);
+    life.render(car, ox, oy, postcardSession ? 0 : dt, tier, active, env.season());
+
+    // 流畅档先交付车辆和道路，再把附近地标加入分帧生成队列。
+    if (!boot || profile !== 'low') sites.update(car.x, car.y, ox, oy, tier, active);
+    bergs(car.x, car.y, ox, oy, active);
+    steam(car.x, car.y, ox, oy, active);
+    const wet = car.water > 0.025;
+    car.finish.wetBody.value = wet
+      ? 1
+      : Math.max(env.u.rain.value * 0.67, car.finish.wetBody.value - dt * 0.015);
+    const soil = car.surface === 1 ? 0.009 : car.surface === 2 ? 0.014 : 0;
+    car.finish.dirt.value = T.MathUtils.clamp(
+      car.finish.dirt.value +
+        dt *
+          (soil * Math.min(1, Math.abs(car.speed) * 0.09) +
+            (wet && car.surface === 1 && ground.geo.type(car.x, car.y) !== 1 ? 0.02 : 0) -
+            env.u.rain.value * 0.027 -
+            (wet && (car.surface !== 1 || ground.geo.type(car.x, car.y) === 1) ? 0.14 : 0)),
+      0,
+      1,
+    );
+    ford.update(car, ox, oy);
+    horizon.update(car.x, car.y, car.h);
+    skid.update(
+      car.body,
+      active && car.surface === 0 && !car.air
+        ? Math.max(car.slip, tel.brake * Math.min(1, Math.abs(car.speed) / 19))
+        : 0,
+      dt,
+      405,
+      snap,
+    );
+    light.target.position.copy(car.body.position);
+    light.position.copy(car.body.position).addScaledVector(sun, 90);
+    env.u.nearShadow.value = +(active && tier > 0 && effects.shadows && sun.y > 0);
+    renderer.shadowMap.needsUpdate = !!env.u.nearShadow.value && (tier === 2 || frameCount % 2 === 0 || snap);
+    env.u.shadowDepth.value = light.shadow.map?.depthTexture || null;
+    particles(car, ox, oy, simulatedTime, active, tier, snap);
+    if (mode === 'surface') {
+      camera.up.set(0, 0, -1);
+      camera.position.set(x, car.h + alt, z);
+      camera.lookAt(x, car.h, z);
+    } else if (mode === 'photo') {
+      const bearing = (viewHeading - convergence(unproject(car.x, car.y)[1])) * rad;
+      const dx = Math.sin(bearing),
+        dz = -Math.cos(bearing);
+      camera.up.set(0, 1, 0);
+      camera.position.set(
+        x - dx * photoDistance + dz * photoLat,
+        car.h + alt,
+        z - dz * photoDistance - dx * photoLat,
+      );
+      camera.lookAt(
+        camera.position.x + dx * 20,
+        camera.position.y + Math.tan(photoPitch * rad) * 20,
+        camera.position.z + dz * 20,
+      );
+    } else if (mode === 'overview') {
+      camera.up.set(0, 1, 0);
+      camera.position.set(x, car.h + alt, z);
+      camera.lookAt(
+        x + Math.sin(viewHeading * rad) * alt * 3,
+        car.h + alt * 0.04,
+        z - Math.cos(viewHeading * rad) * alt * 3,
+      );
+    } else if (mode === 'hood') {
+      const h = car.heading + cam.orbit,
+        dx = Math.sin(h),
+        dy = Math.cos(h);
+      camera.up.set(0, 1, 0);
+      camera.position.set(x + dx * 0.82, car.h + 1.35, z - dy * 0.82);
+      camera.lookAt(x + dx * 24, car.h + 1.35 + car.pitch * 20 + cam.tilt * 10, z - dy * 24);
+      if (!cam.drag) {
+        cam.orbit *= Math.exp(-dt * 3.5);
+        cam.tilt *= Math.exp(-dt * 3.5);
+      }
+    } else {
+      camera.up.set(0, 1, 0);
+      if (!cam.drag) {
+        cam.orbit *= Math.exp(-dt * 3.5);
+        cam.tilt *= Math.exp(-dt * 3.5);
+      }
+      const special = game?.race?.event.special;
+      let chaseHeading = car.heading;
+      if (special === 'horses') {
+        const r = game.race;
+        const q = coursePoint(r.course, r.rival - 7, herdCenter);
+        const target = Math.atan2(q.x + 23 * q.uy - car.x, q.y - 23 * q.ux - car.y);
+        const yaw = Math.atan2(Math.sin(target - car.heading), Math.cos(target - car.heading));
+        chaseHeading += Math.max(-1.1, Math.min(1.1, yaw));
+      }
+      const h = chaseHeading + cam.orbit,
+        s = Math.sin(h),
+        c = Math.cos(h),
+        d =
+          (mode === 'near' ? 4.65 : game?.race?.phase === 'countdown' ? 11.5 : 7.1) +
+          Math.min(2.2, Math.abs(car.speed) * 0.045) +
+          car.slip * 1.1 +
+          (car.air ? 0.65 : 0);
+      const cx = car.x - s * d,
+        cy = car.y - c * d;
+      const ch = Math.max(
+        ground.height(cx, cy) + 0.7,
+        car.h + (mode === 'near' ? 1.95 : game?.race?.phase === 'countdown' ? 5.0 : game?.race?.ai.length ? 3.35 : 2.65) + 4 * cam.tilt - car.pitch * d * 0.42,
+      );
+      smooth.set(cx - ox, ch, oy - cy);
+      camera.position.lerp(smooth, snap ? 1 : 1 - Math.exp(-dt * 10));
+      const planePitch = special === 'plane' ? Math.min(.55, 28 / Math.max(20,game.race.rival-game.race.course.progress+9)) : 0;
+      const lateral = game?.race?.ai.length ? -game.race.auto.lane*.46 : 0;
+      camera.lookAt(x+s*7.5+c*lateral,car.h+1.65+car.pitch*3+planePitch*(d+7.5),z-c*7.5+s*lateral);
+    }
+    const fov = postcardCamera
+      ? (2 * Math.atan(36 / (2 * postcardCamera.focal_mm * (720 / 405)))) / rad
+      : (game?.race?.event.special === 'plane' ? 75 : 61) + Math.min(8, Math.abs(car.speed) * 0.15);
+    if (Math.abs(camera.fov - fov) > 0.1) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    cameraRange.value = ['near','chase'].includes(mode) ? Math.max(3,Math.hypot(camera.position.x-x,camera.position.z-z)-1.5) : mode === 'hood' ? 2 : 0;
+    if (!drawRace && (game?.race || game?.beacon)) drawRace = raceWorld(scene, ground, jobs, env);
+    drawRace?.(game?.race, car, ox, oy, game?.beacon, camera);
+    weatherParticles(camera, car, tier, active && effects.precipitation, ox, oy, dt, snap);
+    snap = false;
+  }
+  function streetReflection() {
+    return profile === 'high' && effects.reflection && (car.body.visible ||
+      (mode === 'photo' && alt < 32 && scenery.hasBuildings));
+  }
+  function updateSunlight() {
+    sunlight.update(car.x, car.y, ox, oy);
+  }
+  function renderWorld() {
+    detail.cull(camera);
+    renderer.render(scene, camera);
+  }
+  function stats() {
+    const [lat, lon] = unproject(car.x, car.y),
+      q = roads.nearest(car.x, car.y, 12);
+    const onRoad = q && q.d <= q.s.half + 0.8 ? q : null;
+    const info = renderer.info;
+    return {
+      traffic: { ...life.metrics },
+      frames: frameCount,
+      frameMs: dtMs,
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      photoSize: photos.u.photoGround.value.image.width,
+      programs: info.programs.length,
+      environment: env.read(),
+      heapBytes: performance.memory ? performance.memory.usedJSHeapSize : null,
+      lat,
+      lon,
+      east: car.x,
+      north: car.y,
+      altitude: car.h,
+      heading: (((car.heading / rad + convergence(lon)) % 360) + 360) % 360,
+      ref: onRoad ? onRoad.s.edge.attr[0] : null,
+      surface: onRoad ? (onRoad.s.edge.attr[2] ? '砂石' : '柏油') : surfaces[geo.type(car.x, car.y)],
+      pendingTiles: geo.pending.size,
+      failedTiles: Array.from(geo.failed.values()),
+      verifiedPNGs: geo.verified,
+      pngFallbacks: geo.fallback,
+      generationMs: generateMs,
+      generationPeakMs: generatePeak,
+      km: car.km,
+      speedKmh: car.speed * 3.6,
+      air: car.air,
+      minBodyClearance: car.minimumClearance,
+      missingDetailFrames: misses,
+      missingAheadFrames: aheadMisses,
+      maxRoadOffset: routeMaxError,
+      teleportReadyMs: readyMs,
+      quality: profile,
+      simulationRate: playRate,
+      car: id,
+      waterDepth: car.water,
+      splashes: car.splashes,
+      recoveries: car.recoveries,
+      collisions: car.collisions,
+      righted: car.righted,
+      routeKm: nav ? nav.progress / 1000 : null,
+      routeRemainingKm: nav ? (nav.length - nav.progress) / 1000 : null,
+      ui: ui?.screen,
+      timings: { ...timings },
+    };
+  }
+  // 拍照模式：相机绕车取景，快门按当前画面尺寸出图
+  let photoBack = null;
+  const photoCam = {
+    enter() {
+      photoBack = [mode, alt, viewHeading, photoDistance, photoPitch, photoLat];
+      return car.heading / rad + convergence(unproject(car.x, car.y)[1]);
+    },
+    aim(bearing, distance, height) {
+      view('photo', height, bearing, distance, -Math.atan2(height - 0.9, distance) / rad, 0);
+    },
+    capture() {
+      updateSunlight();
+      mirror(camera, car.x, car.y, profile === 'high' && effects.reflection, true);
+      renderWorld();
+      return canvas.toDataURL('image/jpeg', 0.92);
+    },
+    exit() {
+      if (photoBack) view(...photoBack);
+      photoBack = null;
+    },
+  };
+  async function shot(name, album = false) {
+    if (
+      !/^[a-z0-9_-]+$/.test(name) ||
+      (import.meta.env.DEV && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
+    )
+      throw Error('仅本地测量服务支持存图');
+    const dpr = renderer.getPixelRatio(),
+      aspect = camera.aspect;
+    renderer.setPixelRatio(1);
+    renderer.setSize(720, 405, false);
+    camera.aspect = 720 / 405;
+    camera.updateProjectionMatrix();
+    updateSunlight();
+    mirror(camera, car.x, car.y, profile === 'high' && effects.reflection && mode !== 'surface', true);
+    renderWorld();
+    let quality=album ? .82 : .94;
+    let jpg=canvas.toDataURL('image/jpeg',quality);
+    while(album && (jpg.length-23)*.75>60000 && quality>.08){
+      quality-=.07;jpg=canvas.toDataURL('image/jpeg',quality);
+    }
+    if(album && (jpg.length-23)*.75>60000)throw Error('明信片压缩失败');
+    camera.aspect = aspect;
+    renderer.setPixelRatio(dpr);
+    resize();
+    if (import.meta.env.PROD || album) return jpg;
+    const r = await fetch('/__shot/' + name, { method: 'POST', body: jpg });
+    if (!r.ok) throw Error('存图失败 ' + r.status);
+    return jpg;
+  }
+
+  async function postcard(id, cameraOverride, album=false) {
+    const site = sights.get(id);
+    if (!site) throw Error('未知明信片 ' + id);
+    if (postcardSession || transferring) throw Error('相机正在切换');
+    const c = cameraOverride || site.camera,
+      [x, y] = project(c.lat, c.lon);
+    const previousCar = [car.x, car.y, car.h, car.heading];
+    const previousView = [mode, alt, viewHeading, photoDistance, photoPitch, photoLat];
+    const restoreClimate = env.checkpoint();
+    const carry = accumulator;
+    async function settle() {
+      transferring = true;
+      readyMs = null;
+      teleportAt = performance.now();
+      geo.stream(car.x, car.y);
+      ground.update(car.x, car.y);
+      updateView(0);
+      while (readyMs === null || transferring) await frame();
+    }
+    postcardSave = snapshot();
+    postcardSession = true;
+    document.body.classList.add('postcard');
+    accumulator = 0;
+    try {
+      car.x = x;
+      car.y = y;
+      car.heading = (c.heading_deg - convergence(c.lon)) * rad;
+      postcardCamera = c;
+      view('photo', c.height_m, c.heading_deg, 0, 0);
+      setSeason('summer');
+      setWeather('clear');
+      setTime(c.hour);
+      await settle();
+      car.h = cameraOverride ? ground.height(x,y) : geo.base(x, y);
+      const [tx, ty] = project(site.lat, site.lon);
+      const distance = Math.max(1, Math.hypot(tx - x, ty - y));
+      const h = site.size.height_m,
+        type = site.type;
+      let focus = geo.base(tx, ty);
+      if (['church', 'building', 'lighthouse', 'wreck', 'sea_stack'].includes(type)) focus += h * 0.44;
+      if (type === 'waterfall') {
+        const angle = (site.facing_deg - convergence(site.lon)) * rad;
+        const feet = geo.base(tx + Math.sin(angle) * (h * 0.9 + 6), ty + Math.cos(angle) * (h * 0.9 + 6));
+        focus = Math.min(focus, feet) + h * 0.49;
+      }
+      if (type === 'mountain' || type === 'glacier') focus = car.h + (focus - car.h) * 0.63;
+      if (type === 'arch') focus = h * 0.62;
+      photoPitch = c.pitch_deg ?? (site.id === 'kirkjufell' ? -2 : Math.atan2(focus - car.h - c.height_m, distance) / rad);
+      updateView(0);
+      return await shot((cameraOverride ? 'm2b3_close_' : 'm2b3_postcard_') + id,album);
+    } finally {
+      [car.x, car.y, car.h, car.heading] = previousCar;
+      postcardCamera = null;
+      restoreClimate();
+      view(...previousView);
+      try {
+        await settle();
+      } finally {
+        postcardSession = false;
+        postcardSave = null;
+        document.body.classList.remove('postcard');
+        accumulator = carry;
+      }
+    }
+  }
+
+  function setNav(value) {
+    nav = value;
+    road.navigate(value);
+  }
+  function navigate(hit) {
+    if (drive || game?.race) throw Error('赛事或预设路线正在运行');
+    const value = trip(roads, [snapRoad(roads, car.x, car.y), hit]);
+    setNav(value);
+    return { distanceKm: value.length / 1000 };
+  }
+  function snapshot() {
+    if (postcardSave) return JSON.parse(JSON.stringify(postcardSave));
+    return {
+      version: 3,
+      progress: game?.prepareSave() || stored.progress,
+      car: id,
+      at: [...unproject(car.x, car.y), stats().heading],
+      settings: { ...settings },
+      visited: btoa(String.fromCharCode(...visited)),
+    };
+  }
+  function save() {
+    const obj = snapshot();
+    writeSave(obj);
+    return obj;
+  }
+  let restoreSettings = false;
+  function resolution(tier) {
+    if (!boot) photos.change(tier).catch(console.error);
+    profile = tier;
+    renderer.shadowMap.enabled = tier !== 'low';
+    if (!boot && tier === 'high') reflections.prepare(sites.materials, camera);
+    land.lowDetail(tier === 'low');
+    car.setLowDetail(tier === 'low');
+    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio) * profiles[profile].scale);
+    resize();
+  }
+  function changeSetting(key, value) {
+    settings[key] = value;
+    if (key === 'quality') {
+      profile =
+        (restoreSettings && forcedTier(params.get('quality'))) || (value === 'auto' ? deviceProfile : value);
+      adaptive.reset();
+      resolution(profile);
+    }
+    if (key === 'camera') view(value);
+    if (key === 'volume') audio?.setVolume(value);
+    if (key === 'music') audio?.setMusicVolume?.(value);
+    if (key === 'tilt') tiltControl();
+    if (!restoreSettings) save();
+  }
+  async function switchCar(target,request=routeRequest) {
+    if (target !== id) {
+      const m = await jobs.add(carGeometry(target), 2, 'car');
+      if (request !== routeRequest) return snapshot();
+      const replacement = new Vehicle(ground, m, target, env);
+      replacement.reset(car.x, car.y, car.heading);
+      replacement.settings = settings;
+      replacement.km = car.km;
+      replacement.body.visible = car.body.visible;
+      replacement.setLowDetail(profile === 'low');
+      renderer.compile(replacement.body, camera, scene);
+      scene.remove(car.body);
+      car.plateTex.dispose();
+      const disposed = new Set();
+      car.body.traverse((o) => {
+        for (const resource of [o.geometry, o.material])
+          if (resource && !disposed.has(resource)) {
+            resource.dispose();
+            disposed.add(resource);
+          }
+      });
+      car = replacement;
+      id = target;
+      scene.add(car.body);
+    }
+  }
+  async function load(obj) {
+    const next = validate(obj, edgeCount);
+    const request = ++routeRequest;
+    if (drive) finishDrive('读取存档');
+    await switchCar(next.car,request);
+    if (request !== routeRequest) return snapshot();
+    game.init(next.progress);
+    car.customize(next.progress.setup[next.car]);
+    setNav(null);
+    settings = next.settings;
+    car.settings = settings;
+    visited = Uint8Array.from(atob(next.visited), (s) => s.charCodeAt(0));
+    if (next.at) teleport(...next.at);
+    else place(snapRoad(roads, ...project(...airport)));
+    restoreSettings = true;
+    try {
+      for (const k of ['quality', 'camera', 'volume', 'tilt']) changeSetting(k, settings[k]);
+      changeSetting('music', settings.music);
+    } finally {
+      restoreSettings = false;
+    }
+    ui.sync();
+    ui.show('drive');
+    return save();
+  }
+  ui = drivingUI({
+    shellUI,
+    roads,
+    geo,
+    jobs,
+    getCar: () => car,
+    visited: () => visited,
+    settings: () => settings,
+    changeSetting,
+    route: () => nav,
+    journey: () => game,
+    photo: () => photoCam,
+    selectNav: navigate,
+    travel(hit) {
+      if(!game.travelRoad(hit))return false;
+      routeRequest++;
+      if (drive) finishDrive('传送');
+      setNav(null);
+      place(hit);
+      save();
+    },
+    changeScreen(name) {
+      input.reset();
+      accumulator = 0;
+      if (name === 'drive') audio?.resume();
+      else audio?.pause();
+    },
+  });
+  function finishDrive(reason) {
+    if (!drive) return;
+    const run = drive;
+    drive = null;
+    auto = false;
+    playRate = run.oldRate;
+    const ordered = run.frames.sort((a, b) => a - b);
+    const result = {
+      name: run.name,
+      traffic: { ...life.metrics },
+      arrived: !reason,
+      reason,
+      routeKm: nav.length / 1000,
+      drivenKm: car.km - run.km,
+      quality: profile,
+      peakSlices: { ...jobs.slowest },
+      wallMs: performance.now() - run.time,
+      frames: ordered.length,
+      medianMs: ordered[ordered.length >> 1],
+      p95Ms: ordered[Math.floor(ordered.length * 0.95)],
+      maxMs: ordered[ordered.length - 1],
+      over33: ordered.filter((n) => n > 33).length,
+      minBodyClearance: car.minimumClearance,
+      missingDetailFrames: misses,
+      missingAheadFrames: aheadMisses,
+      generationPeakMs: generatePeak,
+      maxRoadOffset: routeMaxError,
+      splashes: car.splashes,
+      depthMax: car.depthMax,
+      recoveries: car.recoveries,
+      collisions: car.collisions,
+      righted: car.righted,
+      latLon: unproject(car.x, car.y),
+      ...(reason ? { nearby: life.nearby(car), heading: car.heading, speed: car.speed, edge: car.hit?.s.edge.id, stuck: run.stuck, waiting: run.waiting, progress: nav.progress } : {}),
+    };
+    setNav(null);
+    run.resolve(result);
+  }
+  async function runRoute(name) {
+    if (drive) throw Error('已有路线正在运行');
+    const request = ++routeRequest;
+    const value = itinerary(roads, name),
+      first = value.parts[0],
+      s = first.s;
+    auto = false;
+    setNav(null);
+    life.reset();
+    place({ s, x: s.x + s.dx * first.a, y: s.y + s.dy * first.a }, first.dir);
+    ui.show('drive');
+    while (readyMs === null && request === routeRequest) await frame();
+    if (request !== routeRequest) throw Error('预设路线已取消');
+    car.reset(car.x, car.y, car.heading);
+    setNav(value);
+    generatePeak = misses = aheadMisses = routeMaxError = 0;
+    jobs.slowest = {};
+    return new Promise((resolve) => {
+      drive = {
+        name,
+        resolve,
+        oldRate: playRate,
+        time: performance.now(),
+        km: car.km,
+        frames: [],
+        mark: 0,
+        stuck: 0,
+        waiting: 0,
+      };
+      auto = true;
+    });
+  }
+  const falls = Array.from(sights.values()).filter(s => s.type === 'waterfall').map(s => project(s.lat, s.lon));
+  let ambientAt = -Infinity;
+  game = journey({
+    chime: (...args) => audio?.chime(...args),
+    raceMix: active => audio?.race(active),
+    roads,
+    ground,
+    env,
+    progress: stored.progress,
+    car: () => car,
+    settings: () => settings,
+    rock: (x, y) => detail.rock(x, y),
+    clearTraffic: () => life.clear(),
+    route: () => nav,
+    setNav,
+    navigate,
+    save,
+    switchCar,
+    driveUI: () => ui.show('drive'),
+    place([x, y], angle) {
+      const [lat, lon] = unproject(x, y);
+      teleport(lat, lon, angle === undefined ? 90 : angle / rad + convergence(lon));
+    },
+    near(c) {
+      return life.closePass(c);
+    },
+    postcard: (key) => postcard(key, null, true),
+    async look(site) {
+      const angle = Math.atan2(site.start[0] - car.x, site.start[1] - car.y) / rad + convergence(site.lon);
+      view('photo', 1.7, angle, 0, -6);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      view(settings.camera);
+    },
+  });
+  if (params.has('season')) setSeason(params.get('season'));
+  if (params.has('t')) setTime(Number(params.get('t')));
+  if (params.has('event') && !game.start(params.get('event'), true)) throw Error('未知赛事');
+  output.hidden = !params.has('debug');
+  function tick(now) {
+    dtMs = previous ? now - previous : 0;
+    previous = now;
+    const dt = Math.min(0.09, dtMs / 1000);
+    const generationStart = performance.now();
+    geo.stream(car.x, car.y);
+    ground.update(car.x, car.y);
+    jobs.run();
+    generateMs = performance.now() - generationStart;
+    // 加速验收时限制跨瓦片的积压，画面里的常驻生成任务不能挡住赛事时钟。
+    const streamingRace = game.race && playRate > 1 && geo.pending.size > 9;
+    if (
+      !streamingRace &&
+      !postcardSession &&
+      !game.busy &&
+      ui.screen === 'drive' &&
+      !transferring &&
+      game.race?.phase !== 'result'
+    )
+      accumulator += dt * playRate;
+    const user = input.read();
+    if (settings.autoGas && !user.brake) user.gas = 1;
+    if (settings.tilt && !user.steer) user.steer = gyro;
+    const physicsAt = performance.now();
+    let simulatedTime = 0;
+    while (accumulator >= 1 / 90) {
+      simulatedTime += 1 / 90;
+      const command = drive
+        ? pilot(car, nav)
+        : game.race
+          ? user
+          : auto && nav
+            ? pilot(car, nav)
+            : auto
+              ? { ...car.automatic(), pilot: true }
+              : user;
+      if (!game.race || (game.race.phase === 'running' && !auto))
+        car.step(1 / 90, !game.race && (drive || auto) ? life.assist(car, command) : command);
+      if (!game.race) life.step(car, 1 / 90, profiles[profile].detail);
+      if (!drive) game.step(1 / 90, auto);
+      if (game.race?.phase === 'result') {
+        accumulator = 0;
+        break;
+      }
+      if (car.hit) {
+        const e = car.hit.s.edge.id;
+        visited[e >> 3] |= 1 << e % 8;
+      }
+      if (drive) {
+        if (nav.progress > drive.mark + 1) {
+          drive.mark = nav.progress;
+          drive.stuck = drive.waiting = 0;
+        } else if (command.waitingForTraffic) {
+          drive.stuck = 0;
+          drive.waiting += 1 / 90;
+        } else drive.stuck += 1 / 90;
+        // 停车让行和未沿路线前进分别计时，放行后车辆有时间从静止起步。
+        const stalled = drive.stuck > 18 || drive.waiting > 120;
+        if (nav.length - nav.progress < 3 || stalled) {
+          finishDrive(stalled ? '车辆未继续沿路线前进' : null);
+          accumulator = 0;
+          break;
+        }
+      }
+      tel.throttle = command.gas;
+      tel.brake = command.brake;
+      accumulator -= 1 / 90;
+    }
+    timings.physicsMs=performance.now()-physicsAt;
+    if (!postcardSession && nav && !drive && !game.race) {
+      follow(nav, car.x, car.y);
+      const end = nav.parts[nav.parts.length - 1];
+      if (!end || Math.hypot(car.x - end.s.x - end.b * end.s.dx, car.y - end.s.y - end.b * end.s.dy) < 15) {
+        if(auto){auto=false;car.vx=car.vy=car.speed=0;}
+        setNav(null);
+      }
+    }
+    if (drive) drive.frames.push(dtMs);
+    tel.speed = Math.abs(car.speed);
+    tel.gear = 1 + Math.floor(tel.speed / 10.5);
+    tel.rpm = 1000 + Math.min(7100, (tel.speed % 10.5) * 540 + (tel.throttle || 0) * 850);
+    tel.offroad = [0, 0.9, 0.6, 0.44, 1, 0.25][car.surface];
+    tel.slip = car.slip;
+    tel.wet = Math.min(1, car.water * 7);
+    tel.wall = car.impact;
+    tel.stalled = !!car.stall;
+    tel.cover = car.hit?.s.edge.attr[5] || 0;
+    if (!postcardSession && ui.screen === 'drive' && !transferring)
+      env.update(Math.max(0, dtMs / 1000), car.x, car.y);
+    Object.assign(audioSpec, { pitch: car.spec.pitch, filter: car.spec.filter, electric: id === 'ev' });
+    const race = game.race;
+    if (race?.event.special === 'aurora') env.u.curtain.value = race.brightness;
+    if (race?.event.special === 'storm') {
+      env.u.mist.value = .00040 + race.stormDensity ** 1.5 * .021;
+      env.u.sand.value = .16 + race.stormDensity * .84;
+    }
+    if (race?.event.special === 'sunset') {
+      env.setTime(17.6 + 1.6 * (1 - race.sunAltitude / 13));
+      const azimuth = car.heading + .105;
+      sun.set(Math.sin(azimuth), Math.tan(race.sunAltitude * rad), -Math.cos(azimuth)).normalize();
+    }
+    tel.planeGap = race?.event.special === 'plane' ? race.rival - race.course.progress : Infinity;
+    if (audio && now >= ambientAt) {
+      ambientAt = now + 150;
+      const i = Math.round((car.x - geo.x) / 200), j = Math.round((car.y - geo.y) / 200);
+      const distance = (geo.coast[i + j * geo.w] - 127) * 3;
+      const shore = geo.relief.coastal.value ? geo.relief.sample(car.x, car.y, distance, 1) : distance;
+      tel.surf = Math.max(0, 1 - Math.abs(shore) / 370) ** 2;
+      let water = land.riverVolume(car.x, car.y);
+      for (const [x, y] of falls) {
+        const d = Math.hypot(car.x - x, car.y - y);
+        water = Math.max(water, Math.max(0, 1 - d / 360) ** 2);
+      }
+      tel.stream = water;
+    }
+    audio?.update(dt);
+    updateView(game.race && auto ? dt * playRate : dt, simulatedTime);
+    if (frameCount % 4 === 0 && !postcardSession) game.draw();
+    ui.tick(now, !transferring && ['chase', 'near', 'hood'].includes(mode));
+    generatePeak = Math.max(generatePeak, generateMs);
+    if (!transferring || (!geo.pending.size && !sites.pending && !jobs.queue.length)) {
+      if (transferring) {
+        if (!postcardSession) car.reset(car.x, car.y, car.heading);
+        snap = true;
+        updateView(0);
+      }
+      // 车库等不透明页面盖住世界时，省掉整帧世界渲染
+      if (!document.body.classList.contains('opaque')) {
+        gpu.begin();
+        updateSunlight();
+        villageShadow(car.body.position, ox, oy, profile === 'high' && effects.shadows && mode !== 'surface');
+        reflections.update(car.body, streetReflection(), transferring);
+        mirror(
+          camera,
+          car.x,
+          car.y,
+          profile === 'high' && effects.reflection && mode !== 'surface',
+          transferring,
+        );
+        renderWorld();
+        gpu.end();
+      }
+      if (
+        !transferring &&
+        settings.quality === 'auto' &&
+        !forcedTier(params.get('quality')) &&
+        dtMs > 0 &&
+        ui.screen === 'drive'
+      ) {
+        const next = adaptive.sample(profile, dtMs / 1000);
+        if (next !== profile) resolution(next);
+      }
+      if (transferring) {
+        transferring = false;
+        drawProgress(1);
+        loading.hidden = true;
+        previous = 0;
+      }
+    } else {
+      drawProgress(geo.pending.size ? 0.35 : 0.84);
+      jobs.wake();
+    }
+    frameCount++;
+    if (readyMs === null && !geo.pending.size && !sites.pending && !jobs.queue.length) readyMs = performance.now() - teleportAt;
+    if (auto && Math.abs(car.speed) > 1) {
+      const k = geo.key(Math.floor(car.x / 3840), Math.floor(car.y / 3840));
+      if ((drive || geo.detailFiles.has(k)) && !geo.loaded.has(k)) misses++;
+      if (drive) {
+        const [x, y] = aheadOnRoute(nav, Math.max(30, Math.abs(car.speed) * 2));
+        if (!geo.loaded.has(geo.key(Math.floor(x / 3840), Math.floor(y / 3840)))) aheadMisses++;
+      }
+      const q = roads.nearest(car.x, car.y, 100);
+      routeMaxError = Math.max(routeMaxError, q ? q.d : 100);
+    }
+    if (!output.hidden && now - debugAt > 250) {
+      const s = stats();
+      output.textContent =
+        Math.round(s.speedKmh) +
+        ' km/h   ' +
+        (s.ref || '') +
+        ' ' +
+        s.surface +
+        '\n' +
+        s.lat.toFixed(4) +
+        '  ' +
+        s.lon.toFixed(4) +
+        '\n' +
+        dtMs.toFixed(1) +
+        ' ms   ' +
+        s.drawCalls +
+        ' draw';
+      debugAt = now;
+    }
+    requestAnimationFrame(tick);
+  }
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      save();
+      audio?.pause();
+    } else if (ui.screen === 'drive') audio?.resume();
+    previous = 0;
+    accumulator = 0;
+  });
+  drawProgress(0.94);
+  // 出生点的路面和当前细节就绪后才交出操控，避免第一眼看到尚未铺路的地形。
+  do {
+    ground.update(car.x, car.y);
+    updateView(0);
+    await frame();
+  } while (geo.pending.size || sites.pending || jobs.queue.length);
+  car.reset(car.x, car.y, car.heading);
+  snap = true;
+  boot = false;
+
+  timings.bootGenerationPeakMs = jobs.peak;
+  timings.bootSlices = { ...jobs.slowest };
+  timings.pixelSlices = { ...geo.pixelSlices };
+  jobs.peak = generatePeak = 0;
+  updateView(0);
+  renderer.shadowMap.needsUpdate = true;
+  timings.sceneReadyMs = performance.now();
+  updateSunlight();
+  if (profile !== 'low') renderer.compile(scene, camera);
+  // 倒影目标使用线性颜色；在交出操控前编译水中和街窗中可见的地标材质。
+  if (profile === 'high') reflections.prepare(sites.materials, camera);
+  timings.firstDrawStartMs = performance.now();
+  villageShadow(car.body.position, ox, oy, profile === 'high' && effects.shadows && mode !== 'surface');
+  reflections.update(car.body, streetReflection(), false);
+  renderWorld();
+  timings.firstDrawMs = performance.now() - timings.firstDrawStartMs;
+  const gl = renderer.getContext(),
+    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  if (fence) {
+    let status;
+    while ((status = gl.clientWaitSync(fence, 0, 0)) === gl.TIMEOUT_EXPIRED) await frame();
+    gl.deleteSync(fence);
+    if (status === gl.WAIT_FAILED) throw Error('首帧 GPU 同步失败');
+  }
+  await frame();
+  timings.gpuPresentWaitMs = performance.now() - timings.firstDrawStartMs - timings.firstDrawMs;
+  timings.firstFrameMs = performance.now();
+  // 出生点在首帧前已经等过地形队列，后续路牌和导航任务不应推迟就绪读数。
+  readyMs = timings.firstFrameMs - teleportAt;
+  photos.change(profile).catch(console.error);
+  console.info('M1 加载', timings);
+  drawProgress(1);
+  loading.hidden = true;
+  ui.show('drive');
+  tiltControl();
+  audio = createAudio({ tel, gestureEl: window, spec: audioSpec });
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('button:not([data-key])')) audio?.chime('click');
+  });
+  audio?.race(!!game.race);
+  audio?.setVolume(settings.volume);
+  audio?.setMusicVolume?.(settings.music ?? 0.55);
+  window.__g = {
+    stats,
+    game,
+    lineup,
+    vehicle: () => car,
+    event: (key) => game.start(key, true),
+    gpuFrames: gpu.request,
+    traffic: () => life.nearby(car),
+    save,
+    load,
+    reset: () => load(fresh(edgeCount)),
+    ui: ui.show,
+    route: runRoute,
+    navigate: (lat, lon) => {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw Error('坐标无效');
+      return navigate(snapRoad(roads, ...project(lat, lon)));
+    },
+    teleport: (...args) => {
+      game.progress.ring = null;
+      if (game.race) game.leave();
+      routeRequest++;
+      if (drive) finishDrive('传送');
+      setNav(null);
+      teleport(...args);
+    },
+    setTime,
+    setSeason,
+    setWeather,
+    setEffect(name, on) {
+      if (!Object.prototype.hasOwnProperty.call(effects, name)) throw Error('未知画面效果');
+      effects[name] = !!on;
+      return { ...effects };
+    },
+    auto: (on) => {
+      if (!on) {
+        routeRequest++;
+        if (drive) finishDrive('已取消自动驾驶');
+      }
+      auto = !!on;
+    },
+    shot,
+    postcard,
+    view,
+    measureRate: (n) => {
+      playRate = Math.max(1, Math.min(160, Number(n) || 1));
+    },
+    resetMetrics: () => {
+      life.reset();
+      jobs.peak = generatePeak = 0;
+      car.minimumClearance = Infinity;
+      misses = aheadMisses = routeMaxError = 0;
+    },
+  };
+  timings.driveReadyMs = performance.now();
+  requestAnimationFrame(tick);
+}
+startGame().catch((error) => {
+  console.error(error);
+  output.hidden = false;
+  loading.hidden = true;
+  output.textContent = '加载失败 · ' + error.message;
+});

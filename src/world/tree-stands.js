@@ -1,0 +1,191 @@
+import { junctionClearance } from './road-junction.js';
+import { houses } from './settlement-data.js';
+import { habitatCorners, mappedTrees, woodsNearby } from './woodland.js';
+import { meadowPatch } from './meadow-ground.js';
+import { heroFootprint } from './landmarks.js';
+
+function random(x, y, salt) {
+  let h = Math.imul(x ^ salt, 1597334677) ^ Math.imul(y, 3812015801);
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+const key = (i, j) => i + j * 16384;
+const pigments = [0xd6ddbc, 0xf2edcf, 0xdce4bd, 0xf7ecc9, 0xe3e4c8];
+
+export function treeStands(ground, x, y, tier, add) {
+  const radius = tier === 0 ? 410 : tier === 1 ? 560 : 700;
+  const surveyed = Array.from(mappedTrees(x, y, radius));
+  const locations = new Map(),
+    walls = new Map();
+  for (const [tx, ty] of surveyed) {
+    const k = key(Math.floor(tx / 32), Math.floor(ty / 32));
+    if (!locations.has(k)) locations.set(k, []);
+    locations.get(k).push([tx, ty]);
+  }
+  function surveyNear(px, py, r) {
+    const ix = Math.floor(px / 32),
+      iy = Math.floor(py / 32);
+    for (let j = iy - 1; j <= iy + 1; j++)
+      for (let i = ix - 1; i <= ix + 1; i++) {
+        const sites = locations.get(key(i, j));
+        if (sites) for (const [tx, ty] of sites) if ((px - tx) ** 2 + (py - ty) ** 2 < r * r) return true;
+      }
+    return false;
+  }
+  function insideWall(px, py) {
+    const i = Math.floor(px / 80),
+      j = Math.floor(py / 80),
+      k = key(i, j);
+    let rows = walls.get(k);
+    if (!rows) {
+      rows = Array.from(houses((i + 0.5) * 80, (j + 0.5) * 80, 180));
+      walls.set(k, rows);
+    }
+    for (const [tx, ty, w, d, a] of rows) {
+      const dx = px - tx,
+        dy = py - ty;
+      if (Math.abs(dx) + Math.abs(dy) > w + d + 2) continue;
+      const c = Math.cos(a),
+        s = Math.sin(a);
+      if (Math.abs(dx * c + dy * s) < w * 0.46 + 0.8 && Math.abs(dy * c - dx * s) < d * 0.46 + 0.8)
+        return true;
+    }
+    return false;
+  }
+  function tree(kind, px, py, base, height, width, rotation, seed) {
+    add(
+      kind,
+      px,
+      py,
+      base + height * 0.5 - 0.07,
+      width,
+      height,
+      width * (0.89 + 0.18 * seed),
+      rotation,
+      pigments[Math.floor(seed * pigments.length)],
+    );
+  }
+  function garden(px, py, base, height, width, angle, street = false) {
+    const ix = Math.floor(px),
+      iy = Math.floor(py);
+    const seed = random(ix, iy, 707),
+      rare = random(ix >> 5, iy >> 5, 567);
+    if (surveyNear(px, py, street ? 28 : 16) || insideWall(px, py) || heroFootprint(px, py)) return;
+    const form = street ? 'foliage' : rare < 0.18 ? 'spruce' : seed < 0.46 ? 'birch' : 'foliage';
+    const scale = 0.86 + 0.26 * seed;
+    const crown = form === 'spruce' ? height * 0.53 : form === 'birch' ? width * 1.19 : width;
+    tree(form, px, py, base, height * scale, crown, angle + seed * 2.3, seed);
+  }
+  const hit = {};
+  function occupiesRoad(px, py, clearance) {
+    const road = ground.roads.nearest(px, py, 17, hit);
+    return road && !road.s.edge.attr[5] && (road.d < road.s.half + clearance ||
+      junctionClearance(ground.roads, road.s, px, py) < clearance);
+  }
+  function* populate() {
+    let tested = 0;
+    for (const [px, py, kind] of surveyed) {
+      if (++tested % 18 === 0) yield;
+      const t = ground.geo.type(px, py);
+      if (
+        t < 3 ||
+        t === 4 ||
+        t === 9 ||
+        occupiesRoad(px, py, 0.85) ||
+        insideWall(px, py) ||
+        heroFootprint(px, py)
+      )
+        continue;
+      const seed = random(Math.round(px), Math.round(py), 597),
+        group = random(px >> 6, py >> 6, 327);
+      const form =
+        kind === 2 ? 'spruce' : kind === 1 ? 'birch' : group > 0.84 && t !== 8 ? 'spruce' : 'foliage';
+      const h = (form === 'spruce' ? 6.6 : form === 'birch' ? 3.7 : 4.9) + group * 2.8 + seed * 2.4;
+      tree(
+        form,
+        px,
+        py,
+        ground.height(px, py),
+        h,
+        h * (form === 'spruce' ? 0.51 : form === 'birch' ? 1.02 : 0.78),
+        seed * 6.28,
+        seed,
+      );
+    }
+    if (!woodsNearby(x, y, radius + 96)) return;
+    // 固定地理坐标出苗。向远处分层抽稀，同片林地反复进入时保留相同的树种、树龄与林间空地。
+    const step = 12,
+      count = Math.ceil(radius / step),
+      cx = Math.floor(x / step),
+      cy = Math.floor(y / step);
+    const habitat = new Float32Array(5);
+    for (let ring = 0; ring <= count; ring++) {
+      for (let j = -ring; j <= ring; j++)
+        for (let i = -ring; i <= ring; i += Math.abs(j) === ring ? 1 : 2 * ring) {
+          if (++tested % 50 === 0) yield;
+          const col = cx + i,
+            row = cy + j;
+          const px = (col + 0.09 + 0.82 * random(col, row, 17)) * step,
+            py = (row + 0.09 + 0.82 * random(col, row, 59)) * step;
+          const d = Math.hypot(px - x, py - y);
+          if (d > radius) continue;
+          const thinning = random(col, row, 139);
+          const space = Math.max(1, (d - 90) / (tier === 0 ? 111 : 147));
+          if (thinning > 1 / (space * space)) continue;
+          habitatCorners(px, py, habitat);
+          const woods = habitat[1] + habitat[2] + habitat[3];
+          if (woods < 0.04) continue;
+          const colony = meadowPatch(px, py);
+          const shelter =
+            0.5 +
+            0.26 * Math.sin(px * 0.017 + Math.sin(py * 0.008)) +
+            0.24 * Math.sin(py * 0.014 - px * 0.011);
+          const stand = 0.68 * colony + 0.32 * shelter;
+          const seed = random(col, row, 431);
+          if (seed > woods * Math.min(0.98, 0.08 + 1.75 * Math.max(0, stand - 0.21))) continue;
+          const type = ground.geo.type(px, py);
+          if (
+            type < 3 ||
+            type === 4 ||
+            type === 9 ||
+            occupiesRoad(px, py, 2.35) ||
+            insideWall(px, py) ||
+            heroFootprint(px, py)
+          )
+            continue;
+          const base = ground.height(px, py);
+          if (base < 0.9 || base > 650 || surveyNear(px, py, 5.5)) continue;
+          const needleMix = habitat[2] + habitat[3] * (0.035 + 0.43 * shelter ** 3);
+          const needle = random(col, row, 187) * woods < needleMix;
+          const age = random(col, row, 283),
+            heightLoss = Math.max(0.38, 1 - Math.max(0, base - 230) * 0.0019);
+          const h =
+            (needle ? 6.1 + 8.6 * age + 2.2 * stand : 2.4 + 4.9 * age + 2.3 * stand) *
+            heightLoss *
+            (0.75 + 0.25 * woods);
+          tree(
+            needle ? 'spruce' : 'birch',
+            px,
+            py,
+            base,
+            h,
+            h * (needle ? 0.43 + 0.19 * seed : 0.91 + 0.44 * seed),
+            random(col, row, 337) * 6.283,
+            random(col, row, 311),
+          );
+          // 林缘和林隙周围的幼株通常成团，旁株的根须单独贴坡并避开路肩。
+          if (!needle && d < 290 && colony > 0.54 && age > 0.45 && random(col, row, 983) < 0.67) {
+            const angle = random(col, row, 389) * 6.283,
+              reach = 2.3 + 2.5 * age;
+            const tx = px + Math.cos(angle) * reach,
+              ty = py + Math.sin(angle) * reach;
+            if (!occupiesRoad(tx, ty, 2.4) && !insideWall(tx, ty) && !heroFootprint(tx, ty)) {
+              const young = h * (0.3 + 0.3 * seed);
+              tree('birch', tx, ty, ground.height(tx, ty), young, young * 1.26, angle, seed);
+            }
+          }
+        }
+    }
+  }
+  return { garden, populate };
+}

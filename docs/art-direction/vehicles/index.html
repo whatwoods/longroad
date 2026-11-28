@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冰岛环线 · 车辆三视图</title>
+<style>
+  :root { color-scheme:light; font:16px/1.5 "PingFang SC","Microsoft YaHei",sans-serif; color:#1d292c; background:#f6f7f5; }
+  * { box-sizing:border-box }
+  body { max-width:1260px; margin:0 auto; padding:clamp(16px,3vw,42px); }
+  header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; border-bottom:1px solid #bec7c5; padding-bottom:16px; }
+  h1 { font-size:clamp(20px,3vw,31px); letter-spacing:.02em; margin:0; }
+  nav,.boards { display:flex; align-items:center; gap:8px; }
+  button,select { font:inherit; border:1px solid #bbc3c1; background:white; color:inherit; border-radius:5px; height:38px; }
+  button { min-width:41px; cursor:pointer; }
+  nav a { color:#345450; text-underline-offset:3px; white-space:nowrap; }
+  select { padding:0 8px; }
+  main { margin:18px 0; }
+  .details { font-size:16px; margin:0 0 14px; }
+  figure { margin:0 0 18px; }
+  .versions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+  .versions span { margin-right:auto; }
+  .versions button { min-width:0; padding:0 12px; height:30px; font-size:14px; }
+  .versions button[aria-pressed="true"] { color:white; background:#314846; border-color:#314846; }
+  figcaption { margin:0 0 5px; color:#47575b; font-size:14px; font-weight:600; }
+  img { display:block; width:100%; height:auto; background:#e2e4e3; border-radius:5px; }
+  @media(max-width:640px) {
+    nav { display:grid; grid-template-columns:auto minmax(0,1fr) auto; width:100%; }
+    .boards { grid-column:1 / -1; gap:16px; }
+    select { min-width:0; }
+  }
+</style>
+<header>
+  <h1>冰岛环线 · 车辆三视图</h1>
+  <nav aria-label="车型">
+    <div class="boards">
+      <a href="overview.jpg">全车总览</a>
+      <a href="detail-comparison.jpg">细节对比</a>
+    </div>
+    <button id="previous" aria-label="上一辆">←</button>
+    <select id="cars" aria-label="选择车型"></select>
+    <button id="next" aria-label="下一辆">→</button>
+  </nav>
+</header>
+<main>
+  <p class="details" id="features"></p>
+  <figure><figcaption>生图参考 · 正前 / 正侧 / 正后</figcaption><a id="refLink"><img id="ref" width="2172" height="724"></a></figure>
+  <figure><figcaption class="versions"><span>游戏模型 · 正前 / 正侧 / 正后</span><button id="latest" aria-pressed="true">本轮</button><button id="prior" aria-pressed="false">上一版</button></figcaption><a id="modelLink"><img id="model" width="2172" height="724"></a></figure>
+  <figure><figcaption>本轮游戏模型 · 左前 / 左后斜视</figcaption><a id="angledLink"><img id="angled" width="1680" height="560"></a></figure>
+</main>
+<script>
+  const fleet = [
+    ['D','租来的小车','窄上格栅和宽下进气口，五门高顶侧窗，竖式尾灯。'],
+    ['C','拉力掀背','两只圆形辅助灯、三门宽体和防滚架、黑色尾翼与方形尾灯。'],
+    ['box','老式方盒越野车','圆灯和横格栅，平直车顶与外露黑轮眉，尾门外挂备胎。'],
+    ['open','敞篷小跑车','椭圆形下进气口，双座开放座舱和低风挡，双色椭圆尾灯。'],
+    ['pickup','皮卡','分层格栅，双排座与独立货斗，后挡板两侧配竖式尾灯。'],
+    ['camper','开展式房车','前伸的额头床舱，侧面生活舱门、车窗与通风口，后窗和爬梯。'],
+    ['awd','拉力四驱','机盖进气口和低位格栅，四门三厢与挡泥板，双支柱高尾翼和双色尾灯。'],
+    ['B','超级吉普','圆形投射灯和竖条格栅，高离地车身与车顶行李筐，车尾备胎和低位牌照。'],
+    ['coupe','老式后驱轿跑','四圆灯和细镀铬保险杠，长车门与亮面窗框，分色矩形尾灯。'],
+    ['gt','GT 跑车','宽弧形格栅和窄灯，长车头与后移座舱，两侧双叶尾灯。'],
+    ['buggy','沙漠越野车','尖鼻罩和外露悬挂，开放座舱与管架，后置发动机和防撞架。'],
+    ['ev','电动性能车','封闭车头与细灯，沿车顶向后收拢的玻璃和旋叶轮圈，横贯尾门的红灯带。'],
+    ['classic','经典拉力王者','四圆灯嵌入横格栅，三门短车身和宽轮拱，竖直后挡与方灯。'],
+    ['super','超级跑车','折线前灯和分流器，低矮楔形车身与三角侧进气口，折线尾灯和扩散器。'],
+  ];
+  const select = document.getElementById('cars');
+  for (const [id,name] of fleet) select.add(new Option(name,id));
+  let version='model';
+  function show(index) {
+    index=(index+fleet.length)%fleet.length;
+    const [id,name,description]=fleet[index];
+    select.selectedIndex=index;
+    document.getElementById('features').textContent=description;
+    for (const [element,folder,label] of [['ref','reference','写实参考'],['model',version,version==='model'?'本轮游戏模型':'上一版游戏模型'],['angled','angled','左前和左后斜视']]) {
+      const file=folder+'/'+id+'.webp';
+      const img=document.getElementById(element);
+      img.alt=name+'，'+label+(element==='angled'?'':'，正前、正侧和正后视图');
+      img.src=file;
+      document.getElementById(element+'Link').href=file;
+    }
+    history.replaceState(null,'','#'+id);
+  }
+  for(const [button,folder] of [['latest','model'],['prior','previous']]){
+    document.getElementById(button).onclick=()=>{
+      version=folder;
+      document.getElementById('latest').setAttribute('aria-pressed',String(folder==='model'));
+      document.getElementById('prior').setAttribute('aria-pressed',String(folder==='previous'));
+      show(select.selectedIndex);
+    };
+  }
+  select.onchange=()=>show(select.selectedIndex);
+  document.getElementById('previous').onclick=()=>show(select.selectedIndex-1);
+  document.getElementById('next').onclick=()=>show(select.selectedIndex+1);
+  show(Math.max(0,fleet.findIndex(([id])=>id===location.hash.slice(1))));
+</script>
+</html>

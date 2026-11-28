@@ -1,0 +1,465 @@
+import { decodeLine } from './world/line-codec.js';
+import { snapRoad } from './world/navigation.js';
+import { townSigns } from './world/towns.js';
+import { region } from './world/itineraries.js';
+const $ = (s) => document.querySelector(s);
+const icons = {
+  pause: 'M8 5v14M16 5v14',
+  camera: 'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  hand: 'M12 4v10m-4-4 4 4 4-4M6 20h12',
+  brake: 'M6 8h12v8H6z',
+  gas: 'm6 15 6-6 6 6',
+  back: 'm15 5-7 7 7 7',
+  drive: 'm7 4 13 8-13 8z',
+  map: 'm3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
+  garage: 'm4 16 2-5h12l2 5v3H4zM7 11l2-4h6l2 4',
+  album: 'M4 4h16v16H4zM4 17l6-6 4 4 3-3 3 3',
+  settings:
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 3',
+  book: 'M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-5a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h5z',
+};
+function icon(k) {
+  return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[k] + '"/></svg>';
+}
+export function loadingScreen(manifest) {
+  const points = decodeLine(manifest.outline),
+    d = points.map(([x, y], i) => (i ? 'L' : 'M') + x + ' ' + y).join('') + 'Z';
+  const outline = $('#outline');
+  outline.setAttribute('d', d);
+  const progress = outline.cloneNode();
+  progress.removeAttribute('id');
+  progress.style.stroke = 'var(--ice)';
+  $('#loading use').replaceWith(progress);
+  const length = outline.getTotalLength(),
+    pen = $('#loading circle');
+  progress.style.strokeDasharray = length;
+  const draw = (p) => {
+    progress.style.strokeDashoffset = length * (1 - p);
+    const pt = outline.getPointAtLength(p * length);
+    pen.setAttribute('cx', pt.x);
+    pen.setAttribute('cy', pt.y);
+  };
+  draw(0.01);
+  return draw;
+}
+export function drivingUI({
+  roads,
+  geo,
+  jobs,
+  getCar,
+  visited,
+  settings,
+  changeSetting,
+  route,
+  selectNav,
+  travel,
+  changeScreen,
+  shellUI,
+  journey,
+  photo,
+}) {
+  let screen = 'drive',
+    selection = null,
+    refresh = true,
+    baseScale = 1,
+    zoom = 1,
+    cx,
+    cy,
+    mapParent = 'drive',
+    toastKey = '',
+    toastTimer = 0,
+    lastHud = -1000,
+    signRequest = 0;
+  const car = () => getCar(),
+    chart = $('#chart'),
+    mini = $('#mini').getContext('2d'),
+    bg = new Image(),
+    path = new Path2D(),
+    times = new Map();
+  const signDistances = townSigns(roads),
+    bits = () => visited();
+  const options = [
+    [
+      'quality',
+      '画质',
+      [
+        ['auto', '自动'],
+        ['low', '流畅'],
+        ['mid', '均衡'],
+        ['high', '精致'],
+      ],
+    ],
+    [
+      'camera',
+      '镜头',
+      [
+        ['chase', '追尾远'],
+        ['near', '追尾近'],
+        ['hood', '车头'],
+      ],
+    ],
+    ['difficulty','赛事难度',[['easy','简单'],['normal','普通'],['hard','困难']]],
+    ['steeringAssist', '转向辅助'],
+    ['brakeAssist', '弯前刹车'],
+    ['autoGas', '自动油门'],
+    ['tilt', '重力转向'],
+    ['volume', '音效'],
+    ['music', '音乐'],
+  ];
+  const selected = (e) => Boolean(bits()[e.id >> 3] & (1 << e.id % 8));
+  function edge(ctx, e, spacing) {
+    const first = e.segs[0];
+    if (!first) return;
+    ctx.moveTo(first.x, -first.y);
+    let last = -Infinity;
+    for (const s of e.segs)
+      if (s.along - last >= spacing || s.i === e.segs.length - 1) {
+        ctx.lineTo(s.x + s.dx, -s.y - s.dy);
+        last = s.along;
+      }
+  }
+  function* mapPaths() {
+    let i = 0;
+    for (const e of roads.edges) {
+      if (e.attr[0]) edge(path, e, 140);
+      if (++i % 35 === 0) yield;
+    }
+    refresh = true;
+  }
+  jobs.add(mapPaths(), -2, 'map');
+  bg.onload = () => (refresh = true);
+  bg.src = './data/map.png';
+  const arrow = (ctx, x, y, angle) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(6.5, 7);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-6.5, 7);
+    ctx.closePath();
+    ctx.fillStyle = '#eef3f5';
+    ctx.strokeStyle = '#21323a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  };
+  function routeLine(ctx, filter) {
+    const nav = route();
+    if (!nav) return;
+    ctx.beginPath();
+    for (const p of nav.parts) {
+      if (filter && !filter(p.s)) continue;
+      ctx.moveTo(p.s.x + p.s.dx * p.a, -p.s.y - p.s.dy * p.a);
+      ctx.lineTo(p.s.x + p.s.dx * p.b, -p.s.y - p.s.dy * p.b);
+    }
+    ctx.strokeStyle = nav.race ? '#ff5a1f' : '#3d8cf0';
+    ctx.stroke();
+  }
+  function map() {
+    refresh = false;
+    const w = (chart.width = innerWidth),
+      h = (chart.height = innerHeight),
+      ctx = chart.getContext('2d'),
+      k = zoom * baseScale,
+      o = car();
+    ctx.fillStyle = '#0b1217';
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(k, k);
+    ctx.translate(-cx, cy);
+    if (bg.naturalWidth) ctx.drawImage(bg, geo.x, -geo.y - geo.h * 200, geo.w * 200, geo.h * 200);
+    ctx.strokeStyle = zoom < 3 ? '#4b595a' : '#697679';
+    ctx.lineWidth = (zoom < 3 ? 0.65 : 1.3) / k;
+    ctx.stroke(path);
+    ctx.beginPath();
+    for (const e of roads.edges) if (selected(e)) journey().paintRoad(ctx,e);
+    ctx.strokeStyle = '#eef3f5';
+    ctx.lineWidth = 2 / k;
+    ctx.stroke();
+    ctx.lineWidth = 3 / k;
+    routeLine(ctx);
+    if (shell) shell.map.draw(ctx, k);
+    else journey()?.markers(ctx, k, cx, cy, Infinity);
+    if (selection) {
+      ctx.beginPath();
+      ctx.arc(selection.x, -selection.y, 8 / k, 0, Math.PI * 2);
+      ctx.lineWidth = 2 / k;
+      ctx.strokeStyle = '#ff5a1f';
+      ctx.stroke();
+    }
+    ctx.restore();
+    arrow(ctx, w / 2 + (o.x - cx) * k, h / 2 - (o.y - cy) * k, o.heading);
+    $('#discovery').textContent=(journey()?.percent || 0).toFixed(1)+'%';
+  }
+  function minimap() {
+    const c = car(),
+      ctx = mini,
+      k = 0.14,
+      r = 830;
+    ctx.save();
+    ctx.fillStyle = '#1a2624';
+    ctx.fillRect(0, 0, 160, 160);
+    ctx.translate(80, 80);
+    ctx.rotate(-c.heading);
+    ctx.scale(k, k);
+    ctx.translate(-c.x, c.y);
+    const segs = roads.nearby(c.x, c.y, r);
+    for (const bright of [false, true]) {
+      ctx.beginPath();
+      for (const s of segs)
+        if ((selected(s.edge) && journey().surveyed({s,t:.5})) === bright) {
+          ctx.moveTo(s.x, -s.y);
+          ctx.lineTo(s.x + s.dx, -s.y - s.dy);
+        }
+      ctx.strokeStyle = bright ? '#eef3f5' : '#84918e';
+      ctx.lineWidth = (bright ? 3 : 2) / k;
+      ctx.stroke();
+    }
+    const nav = route();
+    if (nav) {
+      ctx.beginPath();
+      if(nav.parts[0]?.s.edge.id===-1)routeLine(ctx,s=>Math.abs(s.x-c.x)<r&&Math.abs(s.y-c.y)<r);
+      for (const s of segs) {
+        const p = nav.segments.get(s);
+        if (p) {
+          ctx.moveTo(s.x + s.dx * p.a, -s.y - s.dy * p.a);
+          ctx.lineTo(s.x + s.dx * p.b, -s.y - s.dy * p.b);
+        }
+      }
+      ctx.strokeStyle = nav.race ? '#ff5a1f' : '#3d8cf0';
+      ctx.lineWidth = 4 / k;
+      ctx.stroke();
+    }
+    journey()?.markers(ctx,k,c.x,c.y,r);
+    ctx.restore();
+    arrow(ctx, 80, 80, 0);
+  }
+  function fillSign(el, c) {
+    const hit = roads.nearest(c.x, c.y, 14);
+    el.querySelector('.shield').textContent = hit?.s.edge.attr[0] || '';
+    el.querySelector('.name').textContent = hit?.s.edge.attr[1] || region(c.x, c.y);
+    return hit;
+  }
+  function clearSign() {
+    signRequest++;
+    clearTimeout(toastTimer);
+    $('#toast').hidden = true;
+    toastKey = '';
+  }
+  function toast(c, now) {
+    const hit = roads.nearest(c.x, c.y, 12);
+    if (!hit || hit.d > hit.s.half + 0.9) return;
+    const ref = hit.s.edge.attr[0],
+      area = region(c.x, c.y),
+      key = (ref || area) + '/' + area;
+    if (key === toastKey) return;
+    clearSign();
+    toastKey = key;
+    if (now - (times.get(key) ?? -Infinity) < 300000) return;
+    times.set(key, now);
+    const id = signRequest,
+      el = $('#toast');
+    fillSign(el, c);
+    el.hidden = true;
+    const dir = Math.sin(c.heading) * hit.s.dx + Math.cos(c.heading) * hit.s.dy >= 0 ? 1 : -1;
+    jobs.add(signDistances(hit, dir), -1, 'sign').then((result) => {
+      if (id !== signRequest || screen !== 'drive') return;
+      el.querySelector('.dist').textContent = result
+        .map(([name, d]) => name + ' ' + Math.round(d / 1000) + ' km')
+        .join(' · ');
+      el.classList.remove('exit');
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('exit');
+        toastTimer = setTimeout(() => (el.hidden = true), 200);
+      }, 2000);
+    });
+  }
+  function card(hit) {
+    selection = hit;
+    const sheet = $('.sheet');
+    sheet.hidden = !hit;
+    if (hit) {
+      sheet.querySelector('.shield').textContent = hit.s.edge.attr[0];
+      sheet.querySelector('h3').textContent = hit.s.edge.attr[1] || region(hit.x, hit.y);
+    }
+    $('#travel').disabled=!hit || !journey()?.availableRoad(hit);
+    refresh = true;
+  }
+  function show(name) {
+    if (!['drive', 'map', 'settings', 'pause', 'shell'].includes(name)) throw Error('未知界面 ' + name);
+    if (name !== 'shell') shell?.closeAll();
+    if (name === 'map' && screen !== 'map') mapParent = screen;
+    screen = name;
+    for (const key of ['drive', 'map', 'pause', 'settings'])
+      $(key === 'drive' ? '#hud' : '#' + key).hidden = key !== name;
+    if (name === 'map') {
+      cx = geo.x + geo.w * 100;
+      cy = geo.y + geo.h * 100;
+      zoom = 1;
+      baseScale = Math.min(innerWidth / (geo.w * 200), innerHeight / (geo.h * 200)) * 0.97;
+      card(null);
+      shell?.map.card(null);
+      shell?.map.chrome(() => (refresh = true));
+      map();
+    }
+    if (name === 'pause') fillSign($('.where'), car());
+    if (name === 'settings') sync();
+    changeScreen(name);
+    return name;
+  }
+  for (const [sel, key] of [
+    ['#pause-button', 'pause'],
+    ['#camera-button', 'camera'],
+  ])
+    $(sel).innerHTML = icon(key);
+  // 踏板：路牌式玻璃板，油门三道向上的熔岩箭头，刹车两道向下的冰白箭头，手刹用仪表盘 (P) 标志
+  $('.gas').innerHTML =
+    '<svg viewBox="0 0 40 60" aria-hidden="true"><path d="M8 22 20 12l12 10M8 35 20 25l12 10M8 48 20 38l12 10"/></svg>';
+  $('[data-key=brake]').innerHTML =
+    '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 11 20 20l11-9M9 22 20 31l11-9"/></svg>';
+  $('.hb').innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M10.4 15.4V8.6h2.3a1.9 1.9 0 0 1 0 3.8h-2.3M4.6 6.6a9.5 9.5 0 0 0 0 10.8M19.4 6.6a9.5 9.5 0 0 1 0 10.8"/></svg>';
+  for (const b of document.querySelectorAll('.pedal')) {
+    b.addEventListener('pointerdown', () => b.classList.add('on'));
+    b.addEventListener('lostpointercapture', () => b.classList.remove('on'));
+    b.addEventListener('pointercancel', () => b.classList.remove('on'));
+  }
+  // 转向：一只随车轮转动的方向盘
+  $('.steer').innerHTML =
+    '<svg class="wheel" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><path d="M6 32h14M44 32h14M32 38v20"/><circle class="hub" cx="32" cy="32" r="7"/><path class="mark" d="M32 3v8"/></svg>';
+  for (const b of document.querySelectorAll('.back')) {
+    b.innerHTML = icon('back');
+    b.onclick = () => show(screen === 'map' ? mapParent : 'pause');
+  }
+  $('#camera-button').onclick = () => {
+    const modes = ['chase', 'near', 'hood'];
+    changeSetting('camera', modes[(modes.indexOf(settings().camera) + 1) % 3]);
+  };
+  $('#open-map').onclick = () => show('map');
+  $('#pause-button').onclick = () => show('pause');
+  $('#navigate').onclick = () => {
+    try {
+      selectNav(selection);
+      show('drive');
+    } catch (err) {
+      $('.sheet h3').textContent = err.message;
+    }
+  };
+  $('#travel').onclick = () => {
+    travel(selection);
+    show('drive');
+  };
+  const shell = shellUI.createShell({
+    journey,
+    getCar: car,
+    roads,
+    selectNav: (hit) => selectNav(hit),
+    travelRoad: (hit) => {
+      travel(hit);
+      show('drive');
+    },
+    show,
+    camera: photo,
+  });
+  shell.map.mount($('#map'));
+  const sync = shellUI.driveMenus({ $, icon, options, settings, changeSetting, show, journey, shell });
+  const fingers = new Map();
+  let tap = false;
+  function at(x, y) {
+    const k = zoom * baseScale;
+    return [cx + (x - innerWidth / 2) / k, cy - (y - innerHeight / 2) / k];
+  }
+  function gesture() {
+    const a = [...fingers.values()],
+      b = a[1] || a[0];
+    return [(a[0].x + b.x) / 2, (a[0].y + b.y) / 2, Math.hypot(a[0].x - b.x, a[0].y - b.y)];
+  }
+  chart.onpointerdown = (e) => {
+    chart.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+    tap = fingers.size === 1;
+  };
+  chart.onpointermove = (e) => {
+    const p = fingers.get(e.pointerId);
+    if (!p) return;
+    const [x, y, sep] = gesture(),
+      old = at(x, y);
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (Math.hypot(p.x - p.sx, p.y - p.sy) > 5) tap = false;
+    const [nx, ny, ns] = gesture();
+    if (sep > 1) zoom = Math.max(0.8, Math.min(900, (zoom * ns) / sep));
+    const next = at(nx, ny);
+    cx += old[0] - next[0];
+    cy += old[1] - next[1];
+    refresh = true;
+  };
+  chart.onpointerup = (e) => {
+    if (tap) {
+      const spot = shell?.map.pick(at, baseScale * zoom, e.clientX, e.clientY);
+      shell?.map.card(spot);
+      if (spot) card(null);
+      else {
+        const [x, y] = at(e.clientX, e.clientY);
+        const hit = snapRoad(roads, x, y);
+        card(hit.d * baseScale * zoom < 20 ? hit : null);
+      }
+      refresh = true;
+    }
+    tap = false;
+    fingers.delete(e.pointerId);
+  };
+  chart.onpointercancel = (e) => {
+    tap = false;
+    fingers.delete(e.pointerId);
+  };
+  chart.onwheel = (e) => {
+    e.preventDefault();
+    const p = at(e.clientX, e.clientY);
+    zoom = Math.max(0.8, Math.min(900, zoom * Math.exp(-e.deltaY * 0.0018)));
+    const n = at(e.clientX, e.clientY);
+    cx += p[0] - n[0];
+    cy += p[1] - n[1];
+    refresh = true;
+  };
+  addEventListener('resize', () => {
+    document.body.classList.toggle('landscape', innerWidth > innerHeight);
+    refresh = true;
+  });
+  document.body.classList.toggle('landscape', innerWidth > innerHeight);
+  sync();
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') show(screen === 'drive' || screen === 'settings' || screen === 'shell' ? 'pause' : 'drive');
+  });
+  return {
+    show,
+    sync,
+    clearSign,
+    get screen() {
+      return screen;
+    },
+    tick(now, visible = true) {
+      if (screen === 'map') {
+        if (refresh) map();
+        return;
+      }
+      if (screen !== 'drive') return;
+      $('#hud').hidden = !visible;
+      if (!visible || now - lastHud < 95) return;
+      lastHud = now;
+      const c = car();
+      $('#speed').textContent = Math.round(Math.abs(c.speed) * 3.6);
+      $('.rpm i').style.width = Math.round((0.18 + (Math.abs(c.speed) % 11) / 14) * 100) + '%';
+      $('.wheel').style.transform = 'rotate(' + Math.round(c.steer * 120) + 'deg)';
+      minimap();
+      if (!journey()?.race) toast(c, now);
+    },
+  };
+}

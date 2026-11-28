@@ -1,0 +1,1730 @@
+[
+  {
+    "id": "keflavik-airport",
+    "kind": "sight",
+    "region": "capital",
+    "name_zh": "凯夫拉维克国际机场",
+    "name_is": "Keflavíkurflugvöllur",
+    "lat": 63.9955,
+    "lon": -22.6236,
+    "type": "building",
+    "size": {
+      "height_m": 22,
+      "width_m": 320
+    },
+    "facing_deg": 5,
+    "camera": {
+      "lat": 63.9965,
+      "lon": -22.6250,
+      "height_m": 1.6,
+      "heading_deg": 148,
+      "focal_mm": 28,
+      "hour": 17.5
+    },
+    "note": "进场路尽头是低矮的玻璃航站楼，侧面露出登机廊桥。"
+  },
+  {
+    "id": "hallgrimskirkja",
+    "kind": "sight",
+    "region": "capital",
+    "name_zh": "哈尔格林姆斯大教堂",
+    "name_is": "Hallgrímskirkja",
+    "lat": 64.1417,
+    "lon": -21.9266,
+    "type": "church",
+    "size": {
+      "height_m": 74.5,
+      "width_m": 40
+    },
+    "facing_deg": 300,
+    "camera": {
+      "lat": 64.1424,
+      "lon": -21.9282,
+      "height_m": 1.6,
+      "heading_deg": 135,
+      "focal_mm": 24,
+      "hour": 19.5
+    },
+    "note": "石柱状的立面从广场上收拢成尖塔，莱夫雕像落在前景。"
+  },
+  {
+    "id": "reykjanesviti",
+    "kind": "sight",
+    "region": "capital",
+    "name_zh": "雷克尼斯灯塔",
+    "name_is": "Reykjanesviti",
+    "lat": 63.8156,
+    "lon": -22.7044,
+    "type": "lighthouse",
+    "size": {
+      "height_m": 26,
+      "width_m": 9
+    },
+    "facing_deg": 150,
+    "camera": {
+      "lat": 63.8144,
+      "lon": -22.7067,
+      "height_m": 1.6,
+      "heading_deg": 40,
+      "focal_mm": 35,
+      "hour": 19.5
+    },
+    "note": "白色灯塔立在棕黑色火山丘上，山脚露出裸露熔岩。"
+  },
+  {
+    "id": "harpa",
+    "kind": "sight",
+    "region": "capital",
+    "name_zh": "哈帕音乐厅",
+    "name_is": "Harpa",
+    "lat": 64.1504,
+    "lon": -21.9328,
+    "type": "building",
+    "size": {
+      "height_m": 43,
+      "width_m": 96
+    },
+    "facing_deg": 177,
+    "camera": {
+      "lat": 64.1495,
+      "lon": -21.9335,
+      "height_m": 1.6,
+      "heading_deg": 19,
+      "focal_mm": 24,
+      "hour": 18.5
+    },
+    "note": "前广场上看得到蜂巢玻璃立面和窗格里反射的海港光线。"
+  },
+  {
+    "id": "svartsengi-geothermal-lagoon",
+    "kind": "sight",
+    "region": "capital",
+    "name_zh": "斯瓦特森吉地热湖",
+    "name_is": "Jarðhitalón við Svartsengi",
+    "lat": 63.8796,
+    "lon": -22.4481,
+    "type": "lagoon",
+    "size": {
+      "height_m": 0,
+      "width_m": 210
+    },
+    "facing_deg": 150,
+    "camera": {
+      "lat": 63.8792,
+      "lon": -22.4488,
+      "height_m": 1.6,
+      "heading_deg": 38,
+      "focal_mm": 24,
+      "hour": 19.5
+    },
+    "note": "乳蓝色水面贴着锯齿状黑熔岩，低处浮着一层蒸汽。"
+  },
+  {
+    "id": "almannagja",
+    "kind": "sight",
+    "region": "golden",
+    "name_zh": "辛格维利尔裂谷",
+    "name_is": "Almannagjá",
+    "lat": 64.2585,
+    "lon": -21.1247,
+    "type": "rift",
+    "size": {
+      "height_m": 30,
+      "width_m": 45
+    },
+    "facing_deg": 34,
+    "camera": {
+      "lat": 64.2569,
+      "lon": -21.1270,
+      "height_m": 1.6,
+      "heading_deg": 32,
+      "focal_mm": 24,
+      "hour": 10.5
+    },
+    "note": "碎石步道沿着深色岩壁延伸，裂谷上方露出一线天空。"
+  },
+  {
+    "id": "geysir",
+    "kind": "sight",
+    "region": "golden",
+    "name_zh": "盖希尔间歇泉",
+    "name_is": "Stóri Geysir",
+    "lat": 64.3138,
+    "lon": -20.2995,
+    "type": "geyser",
+    "size": {
+      "height_m": 70,
+      "width_m": 18
+    },
+    "facing_deg": 205,
+    "camera": {
+      "lat": 64.31364,
+      "lon": -20.29943,
+      "height_m": 1.6,
+      "heading_deg": 352,
+      "focal_mm": 28,
+      "hour": 11.5
+    },
+    "note": "浅色硅华围出古泉口，蒸汽从水面升起。"
+  },
+  {
+    "id": "gullfoss",
+    "kind": "sight",
+    "region": "golden",
+    "name_zh": "古佛斯瀑布",
+    "name_is": "Gullfoss",
+    "lat": 64.3266,
+    "lon": -20.1217,
+    "type": "waterfall",
+    "size": {
+      "height_m": 32,
+      "width_m": 170
+    },
+    "facing_deg": 259,
+    "camera": {
+      "lat": 64.3273,
+      "lon": -20.1234,
+      "height_m": 1.6,
+      "heading_deg": 129,
+      "focal_mm": 24,
+      "hour": 18.5
+    },
+    "note": "两级水幕先横过河阶，再跌进狭长的峡缝。"
+  },
+  {
+    "id": "kerid",
+    "kind": "sight",
+    "region": "golden",
+    "name_zh": "克里斯火山口湖",
+    "name_is": "Kerið",
+    "lat": 64.0409,
+    "lon": -20.8846,
+    "type": "crater",
+    "size": {
+      "height_m": 55,
+      "width_m": 170
+    },
+    "facing_deg": 163,
+    "camera": {
+      "lat": 64.0418,
+      "lon": -20.8847,
+      "height_m": 1.6,
+      "heading_deg": 177,
+      "focal_mm": 24,
+      "hour": 12.5
+    },
+    "note": "从北缘俯看，红褐色火山口把一汪蓝绿湖水围在中央。"
+  },
+  {
+    "id": "seljalandsfoss",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "塞里亚兰瀑布",
+    "name_is": "Seljalandsfoss",
+    "lat": 63.6155,
+    "lon": -19.9882,
+    "type": "waterfall",
+    "size": {
+      "height_m": 60,
+      "width_m": 15
+    },
+    "facing_deg": 289,
+    "camera": {
+      "lat": 63.6159,
+      "lon": -19.9904,
+      "height_m": 1.6,
+      "heading_deg": 112,
+      "focal_mm": 28,
+      "hour": 20.5
+    },
+    "note": "低斜阳照亮细长水幕，崖脚的凹洞从水幕后露出来。"
+  },
+  {
+    "id": "skogafoss",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "斯科加瀑布",
+    "name_is": "Skógafoss",
+    "lat": 63.5321,
+    "lon": -19.5113,
+    "type": "waterfall",
+    "size": {
+      "height_m": 60,
+      "width_m": 25
+    },
+    "facing_deg": 213,
+    "camera": {
+      "lat": 63.5301,
+      "lon": -19.5124,
+      "height_m": 1.6,
+      "heading_deg": 14,
+      "focal_mm": 35,
+      "hour": 13
+    },
+    "note": "正面水帘从平直的绿崖落下，河砾地上浮着细水雾。"
+  },
+  {
+    "id": "reynisfjara",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "雷尼斯黑沙滩",
+    "name_is": "Reynisfjara",
+    "lat": 63.4035,
+    "lon": -19.0474,
+    "type": "beach",
+    "size": {
+      "height_m": 0,
+      "width_m": 2000
+    },
+    "facing_deg": 182,
+    "camera": {
+      "lat": 63.4036,
+      "lon": -19.045,
+      "height_m": 1.6,
+      "heading_deg": 245,
+      "focal_mm": 24,
+      "hour": 17
+    },
+    "note": "从入口高处向西看，黑沙沿长岸展开，白浪一道道追上滩面。"
+  },
+  {
+    "id": "reynisdrangar",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "雷尼斯海蚀柱",
+    "name_is": "Reynisdrangar",
+    "lat": 63.3995,
+    "lon": -19.0319,
+    "type": "sea_stack",
+    "size": {
+      "height_m": 66,
+      "width_m": 220
+    },
+    "facing_deg": 250,
+    "camera": {
+      "lat": 63.4023,
+      "lon": -19.04,
+      "height_m": 1.6,
+      "heading_deg": 128,
+      "focal_mm": 70,
+      "hour": 18
+    },
+    "note": "隔着白色碎浪看三组黑色石柱从海上突起。"
+  },
+  {
+    "id": "dyrholaey",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "迪霍拉里海岬拱门",
+    "name_is": "Dyrhólaey",
+    "lat": 63.3988,
+    "lon": -19.1266,
+    "type": "arch",
+    "size": {
+      "height_m": 30,
+      "width_m": 50
+    },
+    "facing_deg": 320,
+    "camera": {
+      "lat": 63.4019,
+      "lon": -19.1297,
+      "height_m": 1.6,
+      "heading_deg": 156,
+      "focal_mm": 50,
+      "hour": 18.5
+    },
+    "note": "从灯塔下的岬角望过去，拱洞框住开阔海面和涌浪。"
+  },
+  {
+    "id": "solheimasandur-dc3",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "索尔黑马沙原飞机残骸",
+    "name_is": "Flugvélaflakið á Sólheimasandi",
+    "lat": 63.4591,
+    "lon": -19.3650,
+    "type": "wreck",
+    "size": {
+      "height_m": 4,
+      "width_m": 25
+    },
+    "facing_deg": 110,
+    "camera": {
+      "lat": 63.4593,
+      "lon": -19.3654,
+      "height_m": 1.6,
+      "heading_deg": 138,
+      "focal_mm": 28,
+      "hour": 20
+    },
+    "note": "银灰色机身横在黑色沙原上，破口和铆钉在低光下清晰可见。"
+  },
+  {
+    "id": "vikurfjara",
+    "kind": "sight",
+    "region": "south",
+    "name_zh": "维克黑沙滩",
+    "name_is": "Víkurfjara",
+    "lat": 63.4143,
+    "lon": -19.0104,
+    "type": "beach",
+    "size": {
+      "height_m": 0,
+      "width_m": 1400
+    },
+    "facing_deg": 170,
+    "camera": {
+      "lat": 63.4134,
+      "lon": -19.0112,
+      "height_m": 1.6,
+      "heading_deg": 194,
+      "focal_mm": 24,
+      "hour": 20
+    },
+    "note": "沿维克村旁的黑沙向海看，远处可以辨出雷尼斯海蚀柱。"
+  },
+  {
+    "id": "jokulsarlon",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "杰古沙龙冰河湖",
+    "name_is": "Jökulsárlón",
+    "lat": 64.0703,
+    "lon": -16.2117,
+    "type": "lagoon",
+    "size": {
+      "height_m": 0,
+      "width_m": 5000
+    },
+    "facing_deg": 142,
+    "camera": {
+      "lat": 64.0492,
+      "lon": -16.1809,
+      "height_m": 1.6,
+      "heading_deg": 327,
+      "focal_mm": 35,
+      "hour": 20
+    },
+    "note": "蓝白冰山从镜头前的湖面漂过，远处冰舌填满两侧山坡之间的缺口。"
+  },
+  {
+    "id": "diamond-beach",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "钻石沙滩",
+    "name_is": "Breiðamerkursandur",
+    "lat": 64.0431,
+    "lon": -16.1782,
+    "type": "beach",
+    "size": {
+      "height_m": 0,
+      "width_m": 600
+    },
+    "facing_deg": 155,
+    "camera": {
+      "lat": 64.0441,
+      "lon": -16.1775,
+      "height_m": 1.6,
+      "heading_deg": 197,
+      "focal_mm": 24,
+      "hour": 7.5
+    },
+    "note": "半透明碎冰落在黑沙上，白色浪线在它们后方摊开。"
+  },
+  {
+    "id": "skaftafell",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "斯卡塔菲尔冰川舌",
+    "name_is": "Skaftafellsjökull við Skaftafell",
+    "lat": 64.0564,
+    "lon": -16.8838,
+    "type": "glacier",
+    "size": {
+      "height_m": 25,
+      "width_m": 1700
+    },
+    "facing_deg": 220,
+    "camera": {
+      "lat": 64.0305,
+      "lon": -16.9367,
+      "height_m": 1.6,
+      "heading_deg": 42,
+      "focal_mm": 35,
+      "hour": 10.5
+    },
+    "note": "从斯卡塔菲尔的高处看灰蓝色冰舌转入谷底，冰缘外露出砂砾平原。"
+  },
+  {
+    "id": "svartifoss",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "黑瀑布",
+    "name_is": "Svartifoss",
+    "lat": 64.0277,
+    "lon": -16.9753,
+    "type": "waterfall",
+    "size": {
+      "height_m": 20,
+      "width_m": 6
+    },
+    "facing_deg": 162,
+    "camera": {
+      "lat": 64.0274,
+      "lon": -16.9751,
+      "height_m": 1.6,
+      "heading_deg": 344,
+      "focal_mm": 28,
+      "hour": 12.5
+    },
+    "note": "细水从倒挂般的深色六棱岩柱前垂下，落在峡底乱石间。"
+  },
+  {
+    "id": "fjadrargljufur",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "羽毛峡谷",
+    "name_is": "Fjaðrárgljúfur",
+    "lat": 63.7726,
+    "lon": -18.1737,
+    "type": "canyon",
+    "size": {
+      "height_m": 100,
+      "width_m": 100
+    },
+    "facing_deg": 151,
+    "camera": {
+      "lat": 63.7735,
+      "lon": -18.1741,
+      "height_m": 1.6,
+      "heading_deg": 169,
+      "focal_mm": 24,
+      "hour": 17
+    },
+    "note": "从崖边平台向峡谷下游看，青苔岩脊夹着蛇形河道。"
+  },
+  {
+    "id": "vestrahorn",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "西角山",
+    "name_is": "Vestrahorn",
+    "lat": 64.2761,
+    "lon": -14.9498,
+    "type": "mountain",
+    "size": {
+      "height_m": 686,
+      "width_m": 2700
+    },
+    "facing_deg": 192,
+    "camera": {
+      "lat": 64.2549,
+      "lon": -14.9872,
+      "height_m": 1.6,
+      "heading_deg": 37,
+      "focal_mm": 35,
+      "hour": 10.5
+    },
+    "note": "镜头跨过斯托克斯内斯黑沙与沙丘，收下西角山的锯齿山脊。"
+  },
+  {
+    "id": "hvannadalshnukur",
+    "kind": "sight",
+    "region": "southeast",
+    "name_zh": "华纳达尔斯赫努克峰",
+    "name_is": "Hvannadalshnúkur",
+    "lat": 64.0142,
+    "lon": -16.6770,
+    "type": "mountain",
+    "size": {
+      "height_m": 2110,
+      "width_m": 3300
+    },
+    "facing_deg": 187,
+    "camera": {
+      "lat": 64.015457,
+      "lon": -16.967013,
+      "height_m": 1.6,
+      "heading_deg": 91,
+      "focal_mm": 100,
+      "hour": 10
+    },
+    "note": "从斯卡塔菲尔谷口朝东望，雪顶高出近处冰川和山脊。"
+  },
+  {
+    "id": "eskifjordur-harbour",
+    "kind": "sight",
+    "region": "eastfjords",
+    "name_zh": "埃斯基菲厄泽渔港",
+    "name_is": "Höfnin á Eskifirði",
+    "lat": 65.07223,
+    "lon": -14.01788,
+    "type": "building",
+    "size": {
+      "height_m": 13,
+      "width_m": 320
+    },
+    "facing_deg": 146,
+    "camera": {
+      "lat": 65.07164,
+      "lon": -14.01690,
+      "height_m": 1.6,
+      "heading_deg": 325,
+      "focal_mm": 28,
+      "hour": 18
+    },
+    "note": "码头边的渔船和低矮房屋沿峡湾排开，远处是陡直山坡。"
+  },
+  {
+    "id": "oxi-pass",
+    "kind": "sight",
+    "region": "eastfjords",
+    "name_zh": "厄克西碎石山口",
+    "name_is": "Öxi",
+    "lat": 64.8303,
+    "lon": -14.6599,
+    "type": "mountain",
+    "size": {
+      "height_m": 532,
+      "width_m": 420
+    },
+    "facing_deg": 172,
+    "camera": {
+      "lat": 64.8258,
+      "lon": -14.6570,
+      "height_m": 1.6,
+      "heading_deg": 345,
+      "focal_mm": 28,
+      "hour": 17.5
+    },
+    "note": "碎石路穿过裸岩鞍部，再沿着高地草坡向南下弯。"
+  },
+  {
+    "id": "seydisfjardarkirkja",
+    "kind": "sight",
+    "region": "eastfjords",
+    "name_zh": "塞济斯菲厄泽蓝教堂",
+    "name_is": "Seyðisfjarðarkirkja",
+    "lat": 65.2613,
+    "lon": -14.0106,
+    "type": "church",
+    "size": {
+      "height_m": 13,
+      "width_m": 9
+    },
+    "facing_deg": 125,
+    "camera": {
+      "lat": 65.2610,
+      "lon": -14.0100,
+      "height_m": 1.6,
+      "heading_deg": 320,
+      "focal_mm": 35,
+      "hour": 9
+    },
+    "note": "彩虹路朝向淡蓝教堂，白色窗框和小尖塔压在山坡前。"
+  },
+  {
+    "id": "hengifoss",
+    "kind": "sight",
+    "region": "eastfjords",
+    "name_zh": "亨吉瀑布",
+    "name_is": "Hengifoss",
+    "lat": 65.0952,
+    "lon": -14.8895,
+    "type": "waterfall",
+    "size": {
+      "height_m": 128,
+      "width_m": 12
+    },
+    "facing_deg": 151,
+    "camera": {
+      "lat": 65.0913,
+      "lon": -14.8875,
+      "height_m": 1.6,
+      "heading_deg": 348,
+      "focal_mm": 70,
+      "hour": 11.5
+    },
+    "note": "细长瀑布沿黑崖落下，几道砖红色地层横切整面岩壁。"
+  },
+  {
+    "id": "dettifoss",
+    "kind": "sight",
+    "region": "north",
+    "name_zh": "黛提瀑布",
+    "name_is": "Dettifoss",
+    "lat": 65.8144,
+    "lon": -16.3845,
+    "type": "waterfall",
+    "size": {
+      "height_m": 44,
+      "width_m": 100
+    },
+    "facing_deg": 338,
+    "camera": {
+      "lat": 65.8156,
+      "lon": -16.3876,
+      "height_m": 1.6,
+      "heading_deg": 133,
+      "focal_mm": 32,
+      "hour": 17.5
+    },
+    "note": "灰白色冰川水整幅跌进峡沟，下游水雾涌上黑色岩岸。"
+  },
+  {
+    "id": "godafoss",
+    "kind": "sight",
+    "region": "north",
+    "name_zh": "众神瀑布",
+    "name_is": "Goðafoss",
+    "lat": 65.6828,
+    "lon": -17.5506,
+    "type": "waterfall",
+    "size": {
+      "height_m": 12,
+      "width_m": 30
+    },
+    "facing_deg": 51,
+    "camera": {
+      "lat": 65.6830,
+      "lon": -17.5486,
+      "height_m": 1.6,
+      "heading_deg": 256,
+      "focal_mm": 24,
+      "hour": 11
+    },
+    "note": "弧形浅崖上的数股白水在青蓝色水潭里汇合。"
+  },
+  {
+    "id": "akureyrarkirkja",
+    "kind": "sight",
+    "region": "north",
+    "name_zh": "阿库雷里教堂",
+    "name_is": "Akureyrarkirkja",
+    "lat": 65.6798,
+    "lon": -18.0910,
+    "type": "church",
+    "size": {
+      "height_m": 20,
+      "width_m": 21
+    },
+    "facing_deg": 28,
+    "camera": {
+      "lat": 65.6806,
+      "lon": -18.0900,
+      "height_m": 1.6,
+      "heading_deg": 207,
+      "focal_mm": 24,
+      "hour": 10.5
+    },
+    "note": "石阶把视线引向教堂的双塔和中央高窗。"
+  },
+  {
+    "id": "skutustadagigar",
+    "kind": "sight",
+    "region": "north",
+    "name_zh": "米湖斯库图斯塔济伪火山口",
+    "name_is": "Skútustaðagígar",
+    "lat": 65.5715,
+    "lon": -17.0290,
+    "type": "crater",
+    "size": {
+      "height_m": 15,
+      "width_m": 900
+    },
+    "facing_deg": 238,
+    "camera": {
+      "lat": 65.5714,
+      "lon": -17.0333,
+      "height_m": 1.6,
+      "heading_deg": 87,
+      "focal_mm": 28,
+      "hour": 20.5
+    },
+    "note": "低矮圆坑与米湖的水面相间，前方能看清草坡围出的坑缘。"
+  },
+  {
+    "id": "hverir",
+    "kind": "sight",
+    "region": "north",
+    "name_zh": "纳马山地热区",
+    "name_is": "Hverir við Námafjall",
+    "lat": 65.6411,
+    "lon": -16.8092,
+    "type": "geothermal",
+    "size": {
+      "height_m": 6,
+      "width_m": 480
+    },
+    "facing_deg": 96,
+    "camera": {
+      "lat": 65.6412,
+      "lon": -16.8081,
+      "height_m": 1.6,
+      "heading_deg": 258,
+      "focal_mm": 28,
+      "hour": 9.5
+    },
+    "note": "蓝灰泥池在橙黄裸地里冒泡，纳马山斜坡隔着白雾露出来。"
+  },
+  {
+    "id": "husavik-harbour",
+    "kind": "sight",
+    "region": "north",
+    "name_zh": "胡萨维克港",
+    "name_is": "Húsavíkurhöfn",
+    "lat": 66.04552,
+    "lon": -17.34442,
+    "type": "building",
+    "size": {
+      "height_m": 12,
+      "width_m": 450
+    },
+    "facing_deg": 255,
+    "camera": {
+      "lat": 66.04519,
+      "lon": -17.34552,
+      "height_m": 1.6,
+      "heading_deg": 54,
+      "focal_mm": 28,
+      "hour": 9
+    },
+    "note": "从防波堤看向港池，观鲸船和码头上的彩色房屋排在山坡前。"
+  },
+  {
+    "id": "kirkjufell",
+    "kind": "sight",
+    "region": "snaefellsnes",
+    "name_zh": "草帽山",
+    "name_is": "Kirkjufell",
+    "lat": 64.9399,
+    "lon": -23.3075,
+    "type": "mountain",
+    "size": {
+      "height_m": 463,
+      "width_m": 900
+    },
+    "facing_deg": 190,
+    "camera": {
+      "lat": 64.92598,
+      "lon": -23.31204,
+      "height_m": 1.6,
+      "heading_deg": 5,
+      "focal_mm": 22,
+      "hour": 20.5
+    },
+    "note": "前景溪流越过岩阶，尖顶的草帽山立在海湾边。"
+  },
+  {
+    "id": "kirkjufellsfoss",
+    "kind": "sight",
+    "region": "snaefellsnes",
+    "name_zh": "草帽山瀑布",
+    "name_is": "Kirkjufellsfoss",
+    "lat": 64.9262,
+    "lon": -23.31204,
+    "type": "waterfall",
+    "size": {
+      "height_m": 5,
+      "width_m": 15
+    },
+    "facing_deg": 158,
+    "camera": {
+      "lat": 64.9265,
+      "lon": -23.3114,
+      "height_m": 1.6,
+      "heading_deg": 235,
+      "focal_mm": 24,
+      "hour": 19
+    },
+    "note": "浅溪从短岩阶分股落下，苔绿河岸铺在水幕两侧。"
+  },
+  {
+    "id": "budakirkja",
+    "kind": "sight",
+    "region": "snaefellsnes",
+    "name_zh": "布迪尔黑教堂",
+    "name_is": "Búðakirkja",
+    "lat": 64.8217,
+    "lon": -23.3840,
+    "type": "church",
+    "size": {
+      "height_m": 8,
+      "width_m": 6
+    },
+    "facing_deg": 248,
+    "camera": {
+      "lat": 64.8212,
+      "lon": -23.3841,
+      "height_m": 1.6,
+      "heading_deg": 5,
+      "focal_mm": 35,
+      "hour": 19.5
+    },
+    "note": "白边窗框从黑木墙上显出来，教堂后面是低草地和远山。"
+  },
+  {
+    "id": "gatklettur",
+    "kind": "sight",
+    "region": "snaefellsnes",
+    "name_zh": "阿尔纳斯塔皮海蚀拱",
+    "name_is": "Gatklettur",
+    "lat": 64.7657,
+    "lon": -23.6216,
+    "type": "arch",
+    "size": {
+      "height_m": 8,
+      "width_m": 17
+    },
+    "facing_deg": 310,
+    "camera": {
+      "lat": 64.7659,
+      "lon": -23.6226,
+      "height_m": 1.6,
+      "heading_deg": 115,
+      "focal_mm": 55,
+      "hour": 17
+    },
+    "note": "岩壁中央的圆洞透出海面，白浪拍进拱下。"
+  },
+  {
+    "id": "landmannalaugar",
+    "kind": "sight",
+    "region": "highlands",
+    "name_zh": "朗曼纳劳加彩山",
+    "name_is": "Brennisteinsalda í Landmannalaugum",
+    "lat": 63.9809,
+    "lon": -19.0956,
+    "type": "mountain",
+    "size": {
+      "height_m": 881,
+      "width_m": 1750
+    },
+    "facing_deg": 65,
+    "camera": {
+      "lat": 63.99168,
+      "lon": -19.05886,
+      "height_m": 1.6,
+      "heading_deg": 236,
+      "focal_mm": 55,
+      "hour": 9.5
+    },
+    "note": "黑色熔岩在近处成片展开，后面的流纹岩斜坡呈红黄和淡青色。"
+  },
+  {
+    "id": "kjalvegur-ford",
+    "kind": "sight",
+    "region": "highlands",
+    "name_zh": "克约吕尔高地涉水点",
+    "name_is": "Vað á Kjalvegi",
+    "lat": 64.7652,
+    "lon": -19.3847,
+    "type": "beach",
+    "size": {
+      "height_m": 0,
+      "width_m": 8
+    },
+    "facing_deg": 165,
+    "camera": {
+      "lat": 64.7649,
+      "lon": -19.3849,
+      "height_m": 1.6,
+      "heading_deg": 16,
+      "focal_mm": 28,
+      "hour": 16
+    },
+    "note": "砾石车辙从浅水里穿过去，路旁是低缓的高地荒坡。"
+  },
+  {
+    "id": "herdubreid",
+    "kind": "sight",
+    "region": "highlands",
+    "name_zh": "黑尔德布雷斯山",
+    "name_is": "Herðubreið",
+    "lat": 65.1749,
+    "lon": -16.3462,
+    "type": "mountain",
+    "size": {
+      "height_m": 1682,
+      "width_m": 4100
+    },
+    "facing_deg": 85,
+    "camera": {
+      "lat": 65.1929,
+      "lon": -16.2230,
+      "height_m": 1.6,
+      "heading_deg": 251,
+      "focal_mm": 100,
+      "hour": 8
+    },
+    "note": "熔岩荒原尽头升起一座平顶台状山，陡壁和残雪在清晨显出层次。"
+  },
+  {
+    "id": "gunnuhver",
+    "kind": "hotspring",
+    "region": "capital",
+    "name_zh": "贡努泥温泉",
+    "name_is": "Gunnuhver",
+    "lat": 63.8194,
+    "lon": -22.6842,
+    "type": "hotspring",
+    "size": {
+      "height_m": 5,
+      "width_m": 20
+    },
+    "facing_deg": 185,
+    "camera": {
+      "lat": 63.8192,
+      "lon": -22.6844,
+      "height_m": 1.6,
+      "heading_deg": 24,
+      "focal_mm": 24,
+      "hour": 18
+    },
+    "note": "从栈道看灰色泥泉翻滚，白色蒸汽被海风推过黑色地面。"
+  },
+  {
+    "id": "seltun",
+    "kind": "hotspring",
+    "region": "capital",
+    "name_zh": "塞尔通泥温泉",
+    "name_is": "Seltúnshverir",
+    "lat": 63.8959,
+    "lon": -22.0548,
+    "type": "hotspring",
+    "size": {
+      "height_m": 1,
+      "width_m": 12
+    },
+    "facing_deg": 90,
+    "camera": {
+      "lat": 63.8958,
+      "lon": -22.0544,
+      "height_m": 1.6,
+      "heading_deg": 300,
+      "focal_mm": 28,
+      "hour": 11
+    },
+    "note": "木平台前的灰蓝泥池吐着微小气泡，池边的泥土呈黄橙色。"
+  },
+  {
+    "id": "blesi",
+    "kind": "hotspring",
+    "region": "golden",
+    "name_zh": "布莱西温泉",
+    "name_is": "Blesi",
+    "lat": 64.3134,
+    "lon": -20.3012,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 14
+    },
+    "facing_deg": 345,
+    "camera": {
+      "lat": 64.3136,
+      "lon": -20.3013,
+      "height_m": 1.6,
+      "heading_deg": 168,
+      "focal_mm": 24,
+      "hour": 10.5
+    },
+    "note": "木栈道旁两处相连的泉眼一蓝一清，边缘都是浅白色硅华。"
+  },
+  {
+    "id": "kualaug",
+    "kind": "hotspring",
+    "region": "golden",
+    "name_zh": "库阿劳格温泉",
+    "name_is": "Kúalaug",
+    "lat": 64.327,
+    "lon": -20.2823,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 5
+    },
+    "facing_deg": 130,
+    "camera": {
+      "lat": 64.3269,
+      "lon": -20.2822,
+      "height_m": 1.6,
+      "heading_deg": 337,
+      "focal_mm": 28,
+      "hour": 17.5
+    },
+    "note": "两洼浅水嵌在石圈里，池沿的草叶上挂着湿气。"
+  },
+  {
+    "id": "marteinslaug",
+    "kind": "hotspring",
+    "region": "golden",
+    "name_zh": "马尔泰因温泉",
+    "name_is": "Marteinslaug",
+    "lat": 64.3273,
+    "lon": -20.2795,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 4
+    },
+    "facing_deg": 115,
+    "camera": {
+      "lat": 64.3271,
+      "lon": -20.2795,
+      "height_m": 1.6,
+      "heading_deg": 0,
+      "focal_mm": 28,
+      "hour": 18
+    },
+    "note": "林地里的小池沿着溪沟，温水从湿草和石边漫出。"
+  },
+  {
+    "id": "hrunalaug",
+    "kind": "hotspring",
+    "region": "golden",
+    "name_zh": "赫鲁纳劳格温泉",
+    "name_is": "Hrunalaug",
+    "lat": 64.1328,
+    "lon": -20.2551,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 10
+    },
+    "facing_deg": 65,
+    "camera": {
+      "lat": 64.1329,
+      "lon": -20.2550,
+      "height_m": 1.6,
+      "heading_deg": 204,
+      "focal_mm": 28,
+      "hour": 18.5
+    },
+    "note": "旧草顶小屋靠着石砌温泉池，水汽沿低矮的池墙散开。"
+  },
+  {
+    "id": "reykjadalur",
+    "kind": "hotspring",
+    "region": "south",
+    "name_zh": "雷克雅达卢尔温泉河",
+    "name_is": "Heita áin í Reykjadal",
+    "lat": 64.0480,
+    "lon": -21.2222,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 8
+    },
+    "facing_deg": 155,
+    "camera": {
+      "lat": 64.0477,
+      "lon": -21.2221,
+      "height_m": 1.6,
+      "heading_deg": 352,
+      "focal_mm": 28,
+      "hour": 18
+    },
+    "note": "木栈道贴着温泉河，蒸汽从小石坝拦出的浅水上飘过。"
+  },
+  {
+    "id": "seljavallalaug",
+    "kind": "hotspring",
+    "region": "south",
+    "name_zh": "塞利亚瓦德拉劳格温泉",
+    "name_is": "Seljavallalaug",
+    "lat": 63.5661,
+    "lon": -19.6076,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 10
+    },
+    "facing_deg": 270,
+    "camera": {
+      "lat": 63.5660,
+      "lon": -19.6078,
+      "height_m": 1.6,
+      "heading_deg": 42,
+      "focal_mm": 28,
+      "hour": 17
+    },
+    "note": "狭长的旧池紧挨山壁，浅绿池水映出山谷里的峭坡。"
+  },
+  {
+    "id": "landbrotalaug",
+    "kind": "hotspring",
+    "region": "snaefellsnes",
+    "name_zh": "兰德布罗塔劳格温泉",
+    "name_is": "Landbrotalaug",
+    "lat": 64.8322,
+    "lon": -22.3185,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 2.5
+    },
+    "facing_deg": 55,
+    "camera": {
+      "lat": 64.8323,
+      "lon": -22.3183,
+      "height_m": 1.6,
+      "heading_deg": 220,
+      "focal_mm": 35,
+      "hour": 19.5
+    },
+    "note": "小圆泉池嵌在开阔熔岩湿地里，黑石池缘只露出一圈。"
+  },
+  {
+    "id": "sturlungalaug",
+    "kind": "hotspring",
+    "region": "snaefellsnes",
+    "name_zh": "斯图尔伦加劳格温泉",
+    "name_is": "Sturlungalaug",
+    "lat": 64.8696,
+    "lon": -22.284,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 7
+    },
+    "facing_deg": 5,
+    "camera": {
+      "lat": 64.8697,
+      "lon": -22.2838,
+      "height_m": 1.6,
+      "heading_deg": 221,
+      "focal_mm": 28,
+      "hour": 19
+    },
+    "note": "熔岩地里的热池沿着草边铺开，背后是低缓火山和空旷天空。"
+  },
+  {
+    "id": "grettislaug",
+    "kind": "hotspring",
+    "region": "north",
+    "name_zh": "格雷蒂斯劳格温泉",
+    "name_is": "Grettislaug",
+    "lat": 65.8822,
+    "lon": -19.7365,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 8
+    },
+    "facing_deg": 170,
+    "camera": {
+      "lat": 65.8821,
+      "lon": -19.7365,
+      "height_m": 1.6,
+      "heading_deg": 0,
+      "focal_mm": 24,
+      "hour": 16.5
+    },
+    "note": "石圈内的泉水在海风里冒着白汽，后方是峡湾。"
+  },
+  {
+    "id": "grjotagja",
+    "kind": "hotspring",
+    "region": "north",
+    "name_zh": "格廖塔焦裂隙温泉",
+    "name_is": "Grjótagjá",
+    "lat": 65.6264,
+    "lon": -16.8830,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 12
+    },
+    "facing_deg": 80,
+    "camera": {
+      "lat": 65.6264,
+      "lon": -16.8828,
+      "height_m": 1.6,
+      "heading_deg": 270,
+      "focal_mm": 24,
+      "hour": 12.5
+    },
+    "note": "从北洞口向里看，光在蓝水上反出亮斑，岩顶只见一线裂缝。"
+  },
+  {
+    "id": "leirhnjukur-spring",
+    "kind": "hotspring",
+    "region": "north",
+    "name_zh": "莱尔赫纽屈尔热泉",
+    "name_is": "Hver við Leirhnjúk",
+    "lat": 65.7218,
+    "lon": -16.7881,
+    "type": "hotspring",
+    "size": {
+      "height_m": 1,
+      "width_m": 20
+    },
+    "facing_deg": 250,
+    "camera": {
+      "lat": 65.7216,
+      "lon": -16.7886,
+      "height_m": 1.6,
+      "heading_deg": 46,
+      "focal_mm": 28,
+      "hour": 16
+    },
+    "note": "浅蓝热泉被黄白矿物围住，远处接着年轻的黑熔岩。"
+  },
+  {
+    "id": "landmannalaug",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "朗曼纳劳加露天温泉",
+    "name_is": "Landmannalaug",
+    "lat": 63.9922,
+    "lon": -19.0624,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 16
+    },
+    "facing_deg": 95,
+    "camera": {
+      "lat": 63.9921,
+      "lon": -19.0620,
+      "height_m": 1.6,
+      "heading_deg": 300,
+      "focal_mm": 24,
+      "hour": 18
+    },
+    "note": "浅溪在木平台前汇成温池，水汽从草岸前飘过。"
+  },
+  {
+    "id": "hveravellir-pool",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "赫韦拉维德利尔温泉",
+    "name_is": "Náttúrulaugin á Hveravöllum",
+    "lat": 64.8656,
+    "lon": -19.5548,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 9
+    },
+    "facing_deg": 25,
+    "camera": {
+      "lat": 64.8657,
+      "lon": -19.5547,
+      "height_m": 1.6,
+      "heading_deg": 203,
+      "focal_mm": 28,
+      "hour": 19
+    },
+    "note": "浅色砌石拦住温热溪水，白汽贴在后面的黑色熔岩上。"
+  },
+  {
+    "id": "laugafell",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "劳加费德尔山屋温泉",
+    "name_is": "Laugin á Laugafelli",
+    "lat": 65.0278,
+    "lon": -18.3321,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 14
+    },
+    "facing_deg": 190,
+    "camera": {
+      "lat": 65.0277,
+      "lon": -18.3323,
+      "height_m": 1.6,
+      "heading_deg": 40,
+      "focal_mm": 24,
+      "hour": 18.5
+    },
+    "note": "低石墙围着一池热水，池外是山屋和开阔的高地草坡。"
+  },
+  {
+    "id": "strutslaug",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "斯特吕茨劳格温泉",
+    "name_is": "Strútslaug",
+    "lat": 63.8756,
+    "lon": -18.9443,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 8
+    },
+    "facing_deg": 240,
+    "camera": {
+      "lat": 63.8756,
+      "lon": -18.9445,
+      "height_m": 1.6,
+      "heading_deg": 90,
+      "focal_mm": 24,
+      "hour": 17
+    },
+    "note": "天然热池就在冷水溪旁，两股水之间隔着一线黑色砂砾。"
+  },
+  {
+    "id": "hveradalir-spring",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "克灵加山热泉谷温泉",
+    "name_is": "Hver í Neðri-Hveradölum",
+    "lat": 64.6444,
+    "lon": -19.2877,
+    "type": "hotspring",
+    "size": {
+      "height_m": 2,
+      "width_m": 10
+    },
+    "facing_deg": 210,
+    "camera": {
+      "lat": 64.6441,
+      "lon": -19.2878,
+      "height_m": 1.6,
+      "heading_deg": 8,
+      "focal_mm": 28,
+      "hour": 17
+    },
+    "note": "赭石色沟壁下，一股一股的蒸汽从泥泉升到过河栈桥前。"
+  },
+  {
+    "id": "laugavallalaug",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "劳加瓦拉热瀑泉",
+    "name_is": "Laugavallalaug",
+    "lat": 65.0056,
+    "lon": -15.7601,
+    "type": "hotspring",
+    "size": {
+      "height_m": 4,
+      "width_m": 5
+    },
+    "facing_deg": 180,
+    "camera": {
+      "lat": 65.0055,
+      "lon": -15.7602,
+      "height_m": 1.6,
+      "heading_deg": 23,
+      "focal_mm": 30,
+      "hour": 16.5
+    },
+    "note": "热溪从青苔崖坎跌入小池，白汽贴在落水边。"
+  },
+  {
+    "id": "laugarfell",
+    "kind": "hotspring",
+    "region": "highlands",
+    "name_zh": "劳加尔费德尔岩池温泉",
+    "name_is": "Laugin við Laugarfell",
+    "lat": 64.8854,
+    "lon": -15.3522,
+    "type": "hotspring",
+    "size": {
+      "height_m": 0,
+      "width_m": 6
+    },
+    "facing_deg": 130,
+    "camera": {
+      "lat": 64.8852,
+      "lon": -15.3522,
+      "height_m": 1.6,
+      "heading_deg": 0,
+      "focal_mm": 28,
+      "hour": 17
+    },
+    "note": "砌石热池靠着矮坡，水面上方可见远处的东高地。"
+  },
+  {
+    "id": "relic-selatangar",
+    "kind": "relic",
+    "region": "capital",
+    "name_zh": "塞拉坦加旧渔站遗车",
+    "name_is": "Bílhræ við Selatanga",
+    "lat": 63.8404,
+    "lon": -22.2399,
+    "type": "relic",
+    "size": {
+      "height_m": 1.9,
+      "width_m": 4.4
+    },
+    "facing_deg": 215,
+    "camera": {
+      "lat": 63.8406,
+      "lon": -22.2397,
+      "height_m": 1.6,
+      "heading_deg": 204,
+      "focal_mm": 35,
+      "hour": 19.5
+    },
+    "note": "旧越野车停在灰色碎石尽头，通向渔站遗址的小径伸进熔岩地。"
+  },
+  {
+    "id": "relic-sandvik",
+    "kind": "relic",
+    "region": "capital",
+    "name_zh": "桑德维克海湾遗车",
+    "name_is": "Bílhræ við Sandvík",
+    "lat": 63.8551,
+    "lon": -22.6938,
+    "type": "relic",
+    "size": {
+      "height_m": 1.5,
+      "width_m": 4.2
+    },
+    "facing_deg": 102,
+    "camera": {
+      "lat": 63.8552,
+      "lon": -22.6936,
+      "height_m": 1.6,
+      "heading_deg": 221,
+      "focal_mm": 35,
+      "hour": 20
+    },
+    "note": "低矮旧轿跑停在砂砾路尽头，远处是连成一线的黑沙丘。"
+  },
+  {
+    "id": "relic-botnsdalur",
+    "kind": "relic",
+    "region": "capital",
+    "name_zh": "博特恩斯达吕尔山谷遗车",
+    "name_is": "Bílhræ í Botnsdal",
+    "lat": 64.3854,
+    "lon": -21.2945,
+    "type": "relic",
+    "size": {
+      "height_m": 2.8,
+      "width_m": 6.1
+    },
+    "facing_deg": 260,
+    "camera": {
+      "lat": 64.3855,
+      "lon": -21.2949,
+      "height_m": 1.6,
+      "heading_deg": 120,
+      "focal_mm": 40,
+      "hour": 19
+    },
+    "note": "碎石停车区边是一辆掉漆的旧房车，后面是狭长的山谷。"
+  },
+  {
+    "id": "relic-hjorleifshofdi",
+    "kind": "relic",
+    "region": "south",
+    "name_zh": "赫约尔莱夫斯赫夫迪山脚遗车",
+    "name_is": "Bílhræ við Hjörleifshöfða",
+    "lat": 63.4174,
+    "lon": -18.7667,
+    "type": "relic",
+    "size": {
+      "height_m": 2.1,
+      "width_m": 4.8
+    },
+    "facing_deg": 200,
+    "camera": {
+      "lat": 63.4176,
+      "lon": -18.7669,
+      "height_m": 1.6,
+      "heading_deg": 156,
+      "focal_mm": 35,
+      "hour": 18.5
+    },
+    "note": "破旧箱形四驱靠着山脚碎石停车带，远处露出平坦黑沙。"
+  },
+  {
+    "id": "relic-hvalnes",
+    "kind": "relic",
+    "region": "southeast",
+    "name_zh": "赫瓦尔内斯海角遗车",
+    "name_is": "Bílhræ á Hvalnesi",
+    "lat": 64.4024,
+    "lon": -14.5402,
+    "type": "relic",
+    "size": {
+      "height_m": 1.6,
+      "width_m": 4.1
+    },
+    "facing_deg": 345,
+    "camera": {
+      "lat": 64.4026,
+      "lon": -14.5400,
+      "height_m": 1.6,
+      "heading_deg": 203,
+      "focal_mm": 35,
+      "hour": 19
+    },
+    "note": "褪色旧车停在海角砾地边，后面露出橙色灯塔和开阔海面。"
+  },
+  {
+    "id": "relic-mulagljufur",
+    "kind": "relic",
+    "region": "southeast",
+    "name_zh": "穆拉峡谷遗车",
+    "name_is": "Bílhræ við Múlagljúfur",
+    "lat": 63.9930,
+    "lon": -16.4363,
+    "type": "relic",
+    "size": {
+      "height_m": 1.8,
+      "width_m": 4.9
+    },
+    "facing_deg": 160,
+    "camera": {
+      "lat": 63.9931,
+      "lon": -16.4365,
+      "height_m": 1.6,
+      "heading_deg": 139,
+      "focal_mm": 35,
+      "hour": 17.5
+    },
+    "note": "蒙尘的旧拉力车停在谷口砾石上，低灌木后能看到山嘴。"
+  },
+  {
+    "id": "relic-saenautasel",
+    "kind": "relic",
+    "region": "eastfjords",
+    "name_zh": "赛瑙塔塞尔旧牧场遗车",
+    "name_is": "Bílhræ við Sænautasel",
+    "lat": 65.2626,
+    "lon": -15.5188,
+    "type": "relic",
+    "size": {
+      "height_m": 2,
+      "width_m": 5
+    },
+    "facing_deg": 67,
+    "camera": {
+      "lat": 65.2627,
+      "lon": -15.5185,
+      "height_m": 1.6,
+      "heading_deg": 231,
+      "focal_mm": 35,
+      "hour": 18.5
+    },
+    "note": "掉漆皮卡停在旧草皮农舍外的砾石车道尽头，湖边野草从轮胎旁长起来。"
+  },
+  {
+    "id": "relic-kalfshamarsvik",
+    "kind": "relic",
+    "region": "north",
+    "name_zh": "卡尔夫斯哈马斯湾遗车",
+    "name_is": "Bílhræ við Kálfshamarsvík",
+    "lat": 66.0177,
+    "lon": -20.4285,
+    "type": "relic",
+    "size": {
+      "height_m": 1.7,
+      "width_m": 4.5
+    },
+    "facing_deg": 93,
+    "camera": {
+      "lat": 66.0178,
+      "lon": -20.4283,
+      "height_m": 1.6,
+      "heading_deg": 219,
+      "focal_mm": 35,
+      "hour": 19.5
+    },
+    "note": "一辆锈红小车靠在旧聚落停车地边，尽头是石柱海岸。"
+  },
+  {
+    "id": "relic-vesturdalur",
+    "kind": "relic",
+    "region": "north",
+    "name_zh": "韦斯图尔达吕尔谷地遗车",
+    "name_is": "Bílhræ í Vesturdal",
+    "lat": 65.9330,
+    "lon": -16.5618,
+    "type": "relic",
+    "size": {
+      "height_m": 1.5,
+      "width_m": 4.3
+    },
+    "facing_deg": 320,
+    "camera": {
+      "lat": 65.9331,
+      "lon": -16.5620,
+      "height_m": 1.6,
+      "heading_deg": 141,
+      "focal_mm": 35,
+      "hour": 17.5
+    },
+    "note": "旧拉力掀背停在谷地停车区边，后方露出嶙峋的玄武岩。"
+  },
+  {
+    "id": "relic-ytri-tunga",
+    "kind": "relic",
+    "region": "snaefellsnes",
+    "name_zh": "伊特里通加海滩遗车",
+    "name_is": "Bílhræ við Ytri Tungu",
+    "lat": 64.8039,
+    "lon": -23.0803,
+    "type": "relic",
+    "size": {
+      "height_m": 1.6,
+      "width_m": 4.6
+    },
+    "facing_deg": 38,
+    "camera": {
+      "lat": 64.8041,
+      "lon": -23.0802,
+      "height_m": 1.6,
+      "heading_deg": 192,
+      "focal_mm": 35,
+      "hour": 17.5
+    },
+    "note": "生锈的旅行车停在碎石场边，后方看得见浅色海滩和低石滩。"
+  },
+  {
+    "id": "relic-djupalonssandur",
+    "kind": "relic",
+    "region": "snaefellsnes",
+    "name_zh": "迪尤帕隆黑沙湾遗车",
+    "name_is": "Bílhræ við Djúpalónssand",
+    "lat": 64.7535,
+    "lon": -23.8953,
+    "type": "relic",
+    "size": {
+      "height_m": 1.9,
+      "width_m": 4.7
+    },
+    "facing_deg": 88,
+    "camera": {
+      "lat": 64.7536,
+      "lon": -23.8950,
+      "height_m": 1.6,
+      "heading_deg": 232,
+      "focal_mm": 35,
+      "hour": 18.5
+    },
+    "note": "旧方盒越野车停在停车湾边，黑色熔岩墙后的山口通向海滩。"
+  },
+  {
+    "id": "relic-thjorsardalur",
+    "kind": "relic",
+    "region": "highlands",
+    "name_zh": "乔尔萨达吕尔谷地遗车",
+    "name_is": "Bílhræ í Þjórsárdal",
+    "lat": 64.1146,
+    "lon": -19.8530,
+    "type": "relic",
+    "size": {
+      "height_m": 1.9,
+      "width_m": 4.8
+    },
+    "facing_deg": 275,
+    "camera": {
+      "lat": 64.1147,
+      "lon": -19.8533,
+      "height_m": 1.6,
+      "heading_deg": 127,
+      "focal_mm": 35,
+      "hour": 18
+    },
+    "note": "旧皮卡停在砂石停车带边，近处是谷底的黑色熔岩和矮草。"
+  }
+]

@@ -1,0 +1,493 @@
+import { relicModels } from './discovery-models.js';
+import content from '../generated/events.js';
+import locations from '../../docs/data/landmarks.json' with { type: 'json' };
+import { project, convergence } from '../world/projection.js';
+import { snapRoad } from '../world/navigation.js';
+import { nearBuildings, buildingHit } from '../world/objects.js';
+import { cars } from '../drivetrain.js';
+import { buildCourse } from './course.js';
+import { Race } from './race.js';
+import { Challenges, Combo } from './activities.js';
+import { award, dailyBook, checkBadges, levelOf, settleRace } from './progress.js';
+import { RoadSurvey } from './road-survey.js';
+import { gameUI } from './drive-ui.js';
+import { storePostcard } from './album.js';
+import { ringStep } from './ring.js';
+import { certificateCanvas, sendImage } from '../share.js';
+
+const sites = locations.map((s) => ({
+  ...s,
+  start: project(s.lat, s.lon),
+  view: project(s.camera.lat, s.camera.lon),
+}));
+const relics = sites.filter((s) => s.kind === 'relic');
+const distance = (p, c) => Math.hypot(c.x - p.start[0], c.y - p.start[1]);
+export function journey(api) {
+  const { roads, ground, env } = api;
+  let raceTime = 0, lastCount = 0;
+  let p = api.progress,
+    survey,
+    challenges,
+    combo = new Combo(),
+    race = null,
+    nearCamp = null,
+    busy = false,
+    entry = null,
+    beacon = null,
+    restoreWeather;
+  let lastScan = -10,
+    seconds = 0,
+    photoLock = 0,
+    warmId = '',
+    warmTime = 0,
+    previousKm = 0,
+    roadTimer = 0,
+    wet = false;
+  let local = [],
+    localChallenges = [],
+    cell = '',
+    firstNav = false,
+    nextAward = 0,
+    surfaceCache = new Map();
+  const all = [...content.events, ...content.challenges, ...content.camps, ...sites, ...content.surveys];
+  // 外壳页面（车库、手记、地图卡片）与驾驶界面共用同一组操作
+  const actions = {
+    car: api.car,
+    progress: () => p,
+    camp: () => nearCamp,
+    campName: (id) => content.camps.find((c) => c.id === id)?.name,
+    start,
+    leave,
+    equip,
+    fit,
+    time: env.setTime,
+    climate: env.read,
+    season(s) {
+      if (levelOf(p.xp) < ({ summer: 1, autumn: 10, winter: 20 }[s] || 1)) throw Error('旅人等级不足');
+      env.setSeason(s);
+      api.save();
+    },
+    travel(id) {
+      const c = content.camps.find((c) => c.id === id);
+      if (!c || !p.camps.includes(id) || race) return;
+      p.ring = null;
+      api.place(c.start);
+      api.setNav(null);
+      api.driveUI();
+      api.save();
+    },
+    certificate() {
+      const cert = p.certificate;
+      if (!cert) return;
+      return sendImage(certificateCanvas(cert).toDataURL('image/jpeg', 0.88));
+    },
+  };
+  const screen = gameUI(actions);
+  function init(progress) {
+    p = progress;
+    survey = new RoadSurvey(roads, content.collections, p);
+    survey.onComplete = (r) => {
+      award(p, 'roadBook');
+      screen.notify('道路收集', r.name);
+    };
+    combo.banked = screen.bank;
+    challenges = new Challenges(p, screen.notify);
+    dailyBook(p);
+    previousKm = api.car().km;
+    race = null;
+    api.raceMix(false);
+    nearCamp = null;
+    firstNav = false;
+    cell = '';
+    combo.reset();
+    if (restoreWeather) {
+      restoreWeather();
+      restoreWeather = null;
+    }
+    if (p.climate) {
+      env.setSeason(p.climate.season);
+      env.setTime(p.climate.hour);
+    }
+  }
+  function eligible(e) {
+    if (!e.intro && !p.camps.includes(e.region)) return '营地尚未开张';
+    if (levelOf(p.xp) < e.level) return 'Lv. ' + e.level;
+    if ('DCBAS'.indexOf(cars[api.car().id].grade) < 'DCBAS'.indexOf(e.class)) return e.class + ' 级以上';
+    return '';
+  }
+  function start(e, direct = false) {
+    if (typeof e === 'string') e = content.events.find((v) => v.id === e);
+    if (!e || (!direct && eligible(e))) return false;
+    if (restoreWeather) restoreWeather();
+    restoreWeather = env.checkpoint();
+    raceTime = lastCount = 0;
+    const course = buildCourse(roads, e);
+    race = new Race(e, course, api.car().spec.grade, api.settings().difficulty, p.ghosts[e.id], api.car().id);
+    api.raceMix(true);
+    if (e.special === 'aurora') env.setSeason('winter');
+    if (e.special === 'sunset') env.setSeason('autumn');
+    if (e.weather) env.setWeather(e.weather);
+    if (e.hour !== null) env.setTime(e.hour);
+    const q = race.auto.pose;
+    api.place([q.x, q.y], Math.atan2(q.ux, q.uy));
+    api.setNav(course);
+    api.clearTraffic();
+    screen.clearNotice();
+    screen.showEntry(null);
+    combo.reset();
+    surfaceCache.clear();
+    return true;
+  }
+  function leave() {
+    if (!race) return;
+    const r = race,
+      finish = r.phase === 'result' && r.success;
+    race = null;
+    api.raceMix(false);
+    surfaceCache.clear();
+    if (restoreWeather) {
+      restoreWeather();
+      restoreWeather = null;
+    }
+    api.setNav(null);
+    if (!finish) api.place(r.event.start);
+    if (r.event.intro && p.intro === 4) api.navigate(snapRoad(roads, ...content.camps[0].start));
+    api.save();
+    entry = null;
+    cell = '';
+  }
+  async function equip(id) {
+    if (busy || !nearCamp || !cars[id]) throw Error('请到营地换车');
+    const price = p.owned.includes(id) ? 0 : cars[id].price;
+    if (price && ['box', 'camper', 'coupe', 'classic', 'C'].includes(id))
+      throw Error(id === 'C' ? '首赛夺冠后解锁' : '荒原遗车');
+    if (p.money < price) throw Error('克朗不足');
+    busy = true;
+    try {
+      await api.switchCar(id);
+      p.money -= price;
+      if (!p.owned.includes(id)) p.owned.push(id);
+      api.car().customize(p.setup[id]);
+      api.save();
+    } finally {
+      busy = false;
+    }
+  }
+  function fit(key, value) {
+    if (!nearCamp) return;
+    const id = api.car().id,
+      setup = p.setup[id] || (p.setup[id] = {});
+    if (key === 'vintage') {
+      if (!p.liveries.includes(id)) return;
+      const i = relics.findIndex(s => relicModels.get(s.id) === id);
+      Object.assign(
+        setup,
+        value
+          ? { finish: 2, stripe: 1 + (i % 6), color: 4 + (i % 6) }
+          : { finish: 0, stripe: 0, color: null },
+      );
+      setup.vintage = value;
+      api.car().customize(setup);
+      api.save();
+      return;
+    }
+    if (['color', 'finish', 'stripe'].includes(key)) setup.vintage = 0;
+    const parts = setup.parts || (setup.parts = {});
+    const owned = parts[key] || (parts[key] = [0, setup[key] || 0]);
+    const cost = ['tyres', 'power', 'lift'].includes(key) && !owned.includes(value) ? value * 4000 : 0;
+    if (p.money < cost) throw Error('克朗不足');
+    p.money -= cost;
+    if (!owned.includes(value)) owned.push(value);
+    setup[key] = value;
+    api.car().customize(setup);
+    api.save();
+  }
+  function findLocal(car) {
+    const k = (car.x >> 8) + ',' + (car.y >> 8);
+    if (k !== cell) {
+      local = all.filter((o) => Math.abs(o.start[0] - car.x) < 1800 && Math.abs(o.start[1] - car.y) < 1800);
+      localChallenges = local.filter((o) => o.stars);
+      cell = k;
+    }
+  }
+  function collect(s) {
+    if (p.discoveries.includes(s.id)) return;
+    p.discoveries.push(s.id);
+    if (s.kind === 'relic') {
+      const i = relics.indexOf(s),
+        id = relicModels.get(s.id);
+      if (!p.owned.includes(id)) p.owned.push(id);
+      if (i >= 4) {
+        p.liveries.push(id);
+        p.setup[id] = { ...p.setup[id], finish: 2, stripe: 1 + (i % 6), color: 4 + (i % 6), vintage: 1 };
+      }
+      screen.notify('遗车发现', cars[id].name + (i >= 4 ? ' · 旧款涂装' : ''));
+    } else if (s.kind !== 'sight')
+      screen.notify(s.kind === 'hotspring' ? '野温泉' : '道路调查', s.name_zh || s.name);
+    award(p, s.kind || 'roadBook');
+    api.save();
+  }
+  async function discover(s) {
+    busy = true;
+    photoLock = seconds + 3;
+    try {
+      if (s.kind === 'sight') {
+        const img = await api.postcard(s.id);
+        await storePostcard(s.id, img);
+        collect(s);
+        await screen.freeze(img, s.name_zh);
+      } else {
+        await api.look(s);
+        collect(s);
+      }
+    } catch {
+      screen.notify('发现未记录', '请重新靠近');
+      photoLock = seconds + 20;
+    } finally {
+      busy = false;
+    }
+  }
+  function scan(car, dt) {
+    let nearest = null,
+      best = 180;
+    nearCamp = null;
+    for (const o of local) {
+      const d = distance(o, car);
+      if (o.medals) {
+        if (d < best && (!nearest || !eligible(o) || eligible(nearest)) && (p.intro >= 5 || o.intro)) {
+          nearest = o;
+          best = d;
+        }
+      } else if (content.camps.includes(o) && d < 100) {
+        if (!p.camps.includes(o.id) && (p.intro >= 5 || (p.intro === 4 && o.id === 'capital'))) {
+          p.camps.push(o.id);
+          if (p.intro === 4) p.intro = 5;
+          award(p, 'camp');
+          screen.notify('营地开张', o.name);
+          api.save();
+        }
+        if (p.camps.includes(o.id)) nearCamp = o;
+      } else if (!busy && seconds > photoLock && !p.discoveries.includes(o.id)) {
+        if (o.kind === 'sight') {
+          const heading = ((o.camera.heading_deg - convergence(o.camera.lon)) * Math.PI) / 180;
+          const radius = Math.min(180, Math.max(45, o.size.width_m * 0.25));
+          if (
+            Math.hypot(car.x - o.view[0], car.y - o.view[1]) < radius &&
+            Math.cos(car.heading - heading) > 0.5
+          )
+            discover(o);
+        } else if (o.kind === 'hotspring' && d < 55 && Math.abs(car.speed) < 0.12) {
+          warmTime = (warmId === o.id ? warmTime : 0) + dt;
+          warmId = o.id;
+          if (warmTime >= 2) discover(o);
+        } else if ((o.kind === 'relic' && d < 30) || (o.id.startsWith('survey-') && d < 26)) collect(o);
+      }
+    }
+    if (warmId) {
+      const s = local.find((o) => o.id === warmId);
+      if (!s || distance(s, car) >= 55 || Math.abs(car.speed) >= 0.12) {
+        warmId = '';
+        warmTime = 0;
+      }
+    }
+    beacon = nearest;
+    entry = best < 28 && Math.abs(car.speed) < 30 / 3.6 ? nearest : null;
+    screen.showEntry(entry, entry && eligible(entry), entry && p.finishes[entry.id]);
+  }
+  function terrain(x, y, q) {
+    const key = Math.floor(x / 6) + ',' + Math.floor(y / 6);
+    if (surfaceCache.has(key)) return surfaceCache.get(key);
+    const hit = ground.roads.nearest(x, y, 8),
+      road = hit && hit.d < hit.s.half;
+    const ok =
+      road ||
+      (!api.rock(x, y) &&
+        ground.geo.waterDepth(x, y) < api.car().spec.wade &&
+        Math.abs(ground.height(x + q.ux * 6, y + q.uy * 6) - ground.height(x, y)) < 4.7 &&
+        !buildingHit(x, y, nearBuildings(x, y)));
+    if (surfaceCache.size > 1800) surfaceCache.clear();
+    surfaceCache.set(key, ok);
+    return ok;
+  }
+  function step(dt, auto) {
+    const car = api.car();
+    seconds += dt;
+    const km = Math.max(0, car.km - previousKm);
+    previousKm = car.km;
+    p.km += km;
+    if (env.u.curtain.value > 0.2) p.auroraKm += km;
+    if (!car.hit) p.offKm += km;
+    if (car.water > 0.04 && !wet) p.water++;
+    wet = car.water > 0.04;
+    const speed = Math.abs(car.speed);
+    roadTimer += dt;
+    if (roadTimer >= 0.16) {
+      survey.visit(car.hit, speed, roadTimer);
+      roadTimer = 0;
+    }
+    if (km > 0) ringStep(p, car, km, dt, Date.now());
+    if (!race) findLocal(car);
+    let near = null;
+    if (!race && speed > 16) near = api.near(car);
+    combo.step(dt, car, p, near);
+    if (race) {
+      const r = race;
+      raceTime += dt;
+      if (raceTime + 1e-8 < 1 / 30) return;
+      const next = r.next, phase = r.phase, progress = r.course.progress;
+      const count = Math.ceil(r.count);
+      if (phase === 'countdown' && lastCount !== count) {
+        api.chime('count');
+        lastCount = count;
+      }
+      const before = r.auto.meters;
+      r.step(raceTime, car, { autopilot: auto, field: terrain, combo: combo.multiplier });
+      raceTime = 0;
+      if (phase === 'countdown' && r.phase === 'running') api.chime('start');
+      if (r.phase === 'running') {
+        const last = r.course.length - r.course.lapLength;
+        if (r.event.laps > 1 && progress < last && r.course.progress >= last) api.chime('lastLap');
+        else if (r.next > next) api.chime('gate');
+      }
+      if (auto && r.phase === 'running') {
+        car.km += Math.max(0, r.auto.meters - before) / 1000;
+        car.h = ground.contact(car.x, car.y).h;
+        const hit = roads.nearest(car.x, car.y, 5);
+        car.hit = hit && hit.d <= hit.s.half + 0.65 ? hit : null;
+      }
+      if (r.phase === 'result' && !r.reward) {
+        api.raceMix(false);
+        if (r.success) {
+          api.chime('finish');
+          if (r.medal) api.chime('medal', r.medal, .54);
+        }
+        r.reward = settleRace(p, r.event, r.elapsed, r.rank, r.medal, r.success);
+        if (r.event.type === 'rally' && r.reward.pb) p.ghosts[r.event.id] = r.trace;
+        api.save();
+      }
+      return;
+    }
+    if (!busy && !firstNav && !api.route() && p.intro < 5) {
+      const target = p.intro === 4 ? content.camps[0] : content.events[0];
+      if (distance(target, car) < 65000) {
+        api.navigate(snapRoad(roads, ...target.start));
+        firstNav = true;
+      }
+    }
+    if (p.intro < 3 && p.km >= [0.04, 0.24, 0.65][p.intro]) {
+      screen.notify(['↔　转向', '⊟　刹车', '↷　漂移'][p.intro]);
+      p.intro++;
+    }
+    challenges.step(dt, car, localChallenges);
+    if (seconds - lastScan >= 0.12) {
+      scan(car, seconds - lastScan < 1 ? seconds - lastScan : 0);
+      lastScan = seconds;
+    }
+    if (seconds >= nextAward) {
+      nextAward = seconds + 1;
+      dailyBook(p);
+      checkBadges(p, sites);
+    }
+  }
+  init(p);
+  return {
+    step,
+    start,
+    leave,
+    screen,
+    actions,
+    init,
+    content,
+    sites,
+    get race() {
+      return race;
+    },
+    get combo() {
+      return combo;
+    },
+    get busy() {
+      return busy;
+    },
+    get entry() {
+      return entry;
+    },
+    get beacon() {
+      return beacon;
+    },
+    get progress() {
+      return p;
+    },
+    get percent() {
+      return (survey.covered / survey.total) * 100;
+    },
+    prepareSave() {
+      p.coverage = survey.serialize();
+      if (!race) p.climate = env.read();
+      return p;
+    },
+    availableRoad(hit) {
+      return (
+        !race &&
+        p.intro >= 5 &&
+        survey.driven(hit.s.edge, hit.s.along + hit.t * hit.s.len) &&
+        p.money >= 250
+      );
+    },
+    travelRoad(hit) {
+      if (!this.availableRoad(hit)) return false;
+      p.money -= 250;
+      p.ring = null;
+      return true;
+    },
+    markers(ctx, k, x, y, r) {
+      for (const o of r < 2000 ? local : all) {
+        const [ax, ay] = o.start;
+        if (Math.abs(ax - x) > r || Math.abs(ay - y) > r) continue;
+        if (o.medals && (o.intro || p.camps.includes(o.region))) {
+          ctx.beginPath();
+          ctx.arc(ax, -ay, 3.3 / k, 0, 2 * Math.PI);
+          ctx.fillStyle = ctx.strokeStyle = '#eef3f5';
+          if (p.finishes[o.id]) ctx.stroke();
+          else ctx.fill();
+        } else if (content.camps.includes(o)) {
+          const s = 5 / k;
+          ctx.fillStyle = '#ff5a1f';
+          ctx.beginPath();
+          ctx.moveTo(ax, -ay - s);
+          ctx.lineTo(ax + s, -ay);
+          ctx.lineTo(ax, -ay + s);
+          ctx.lineTo(ax - s, -ay);
+          ctx.fill();
+        } else if (o.kind === 'relic' && !p.discoveries.includes(o.id)) {
+          const i = relics.indexOf(o),
+            a = i * 2.1;
+          ctx.fillStyle = 'rgba(242,193,78,.23)';
+          ctx.beginPath();
+          ctx.arc(ax + Math.sin(a) * 180, -ay + Math.cos(a) * 180, Math.max(3 / k, 275), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    },
+    roadProgress(id) {
+      const road = content.collections.find((r) => r.id === id);
+      return road ? Math.min(100, ((survey.meters.get(id) || 0) * 100) / road.length) : 0;
+    },
+    surveyed(hit) {
+      return survey.driven(hit.s.edge, hit.s.along + hit.t * hit.s.len);
+    },
+    paintRoad(ctx, e) {
+      survey.paint(ctx, e);
+    },
+    draw() {
+      screen.tick(race, combo);
+    },
+    resetPosition() {
+      survey.previous = null;
+      previousKm = api.car().km;
+      cell = '';
+      warmId = '';
+      warmTime = 0;
+      challenges.active = null;
+    },
+  };
+}

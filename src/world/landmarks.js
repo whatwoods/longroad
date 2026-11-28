@@ -1,0 +1,799 @@
+import { relicModels } from '../game/discovery-models.js';
+import { cameraRange, cameraDiscard } from './camera-fade.js';
+import { basaltGLSL } from './basalt.js';
+import * as T from 'three';
+import surf from '../generated/surf.json';
+import records from '../../docs/data/landmarks.json';
+import { project, convergence } from './projection.js';
+import { carGeometry } from '../fleet.js';
+import { LandmarkMesh, SiteMesh, finish as f, noise } from './site-mesh.js';
+import { architecture, architectureSurface, churchMaterial, plaza } from './site-buildings.js';
+import { waterfall, arch, basaltShore, pools, gorge, breakers } from './site-nature.js';
+import { loadHero, releaseHero } from './hero-assets.js';
+import { heroSurface } from './hero-material.js';
+import { airGLSL } from './climate.js';
+import { localSunlightGLSL } from './sunlight.js';
+import { seaTrainGLSL } from './shore-ground.js';
+
+export const sights = new Map(records.filter((s) => s.kind === 'sight').map((s) => [s.id, s]));
+const supplemental = [
+  ['vikurkirkja', 'church', 63.42052, -19.00291, 207, 18, 10],
+  ['halsanefshellir', 'columns', 63.4018, -19.0404, 216, 18, 48],
+  ['strokkur', 'geyser', 64.3128, -20.3007, 0, 26, 10],
+];
+const sites = records
+  .concat(
+    supplemental.map(([id, type, lat, lon, facing_deg, height_m, width_m]) => ({
+      id,
+      type,
+      lat,
+      lon,
+      facing_deg,
+      size: { height_m, width_m },
+    })),
+  )
+  .map((s) => {
+    const [x, y] = project(s.lat, s.lon);
+    const angle = Math.PI - ((s.facing_deg - convergence(s.lon)) * Math.PI) / 180;
+    return { ...s, x, y, angle, cs: Math.cos(angle), sn: Math.sin(angle) };
+  });
+const buildings = sites.filter(
+  (s) => ['church', 'lighthouse', 'building'].includes(s.type) && !s.id.endsWith('harbour'),
+);
+export function heroFootprint(x, y) {
+  return buildings.some((s) => {
+    const dx = x - s.x,
+      dy = y - s.y;
+    if (Math.abs(dx) + Math.abs(dy) > s.size.width_m * 2 + 30) return false;
+    const across = dx * s.cs + dy * s.sn,
+      along = dx * s.sn - dy * s.cs;
+    const half = s.size.width_m * 0.52;
+    return (
+      Math.abs(across) < half + 2 && Math.abs(along) < (s.type === 'church' ? half * 1.8 : half * 0.55) + 2
+    );
+  });
+}
+function siteMaterial(env) {
+  const atlas = new T.TextureLoader().load('./tex/landmarks.webp');
+  const loader = new T.TextureLoader();
+  return new T.ShaderMaterial({
+    uniforms: {
+      ...env.u, cameraRange,
+      atlas: { value: atlas },
+      heroAtlas: { value: loader.load('./tex/hero-surfaces.webp') },
+      siteOrigin: { value: new T.Vector2() },
+      waterAtlas: { value: loader.load('./tex/hero-water-metal.webp') },
+      bakedFace: { value: atlas },
+    },
+    vertexColors: true,
+    side: T.DoubleSide,
+    vertexShader: `attribute vec3 surface; varying vec3 st,p,local,n,objectNormal,axisX,c;varying vec2 breakWave;uniform vec2 siteOrigin;uniform float seconds;
+    ${seaTrainGLSL}
+    void main(){st=surface;c=color;vec3 q=position;
+      vec3 shadingNormal=normal;breakWave=vec2(0.);
+      if(st.z==44.){
+        vec3 world=(modelMatrix*vec4(q,1.)).xyz;
+        vec3 train=seaTrain(siteOrigin+vec2(world.x,-world.z),4.-136.*st.y,seconds);
+        float phase=-train.x;
+        float group=smoothstep(.30,.84,train.y);
+        breakWave=vec2(phase,group);
+        float crest=.5+.5*cos(phase);
+        float shoal=smoothstep(.015,.21,st.y)*(1.-smoothstep(.87,1.,st.y));
+        float size=1.18+3.23*group;
+        // 浪顶向岸边越过前坡，背坡保留长而缓的上升段。
+        float curl=shoal*(.25+.75*group);
+        q.z-=curl*(4.4*sin(phase)+3.3*crest*crest*crest);
+        float sn=sin(phase),cs=cos(phase);
+        q.y=-.64+shoal*(.68+size*crest*crest*(1.+.26*sn));
+        float dy=shoal*size*crest*(-sn*(1.+.26*sn)+.26*crest*cs);
+        float dz=1./.15-curl*(4.4*cs-4.95*crest*crest*sn);
+        shadingNormal=normalize(vec3(0.,dz,-dy));
+      }else if(st.z>11.5&&st.z<12.5){
+        float phase=seconds*.11+sin(q.x*.013)*.18+sin(q.x*.047)*.05+floor(q.z*.003)*.17;
+        float t=fract(phase),v=q.y;
+        q.z+=11.*(.5-t);q.y=.13+sin(v*3.14159)*(.65+.9*sin(t*3.14159))*(.8+.24*sin(q.x*.057+seconds*.34));
+      }else if(st.z>10.5&&st.z<11.5){float phase=mod(seconds+41.,421.);float strength=smoothstep(0.,1.4,phase)*(1.-smoothstep(3.,7.,phase));
+        q.y*=strength;q.x+=strength*sin(q.y*.3+seconds*4.)*q.y*.025;}
+      axisX=modelMatrix[0].xyz;objectNormal=normal;local=q;p=(modelMatrix*vec4(q,1.)).xyz;n=mat3(modelMatrix)*shadingNormal;
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader:
+      airGLSL + localSunlightGLSL +
+      `
+    uniform float cameraRange;uniform sampler2D atlas,heroAtlas,waterAtlas,bakedFace;uniform highp sampler2DArray photoGround;uniform vec2 siteOrigin;varying vec3 st,p,local,n,objectNormal,axisX,c;varying vec2 breakWave;
+    vec3 tile(vec2 cell,vec2 uv){return texture2D(atlas,(cell+.018+.964*fract(uv))*.5).rgb;}
+    ${basaltGLSL}
+    ${heroSurface}
+    ${architectureSurface}
+    void main(){
+      ${cameraDiscard}
+      vec3 norm=normalize(n);norm=faceforward(norm,normalize(p-cameraPosition),norm);
+      vec3 view=normalize(cameraPosition-p);vec3 color=c;
+      float sunshine=localSunlight(p);
+      vec3 projectionNormal=abs(normalize(objectNormal));
+      vec2 face=projectionNormal.y>.64?local.xz:vec2(projectionNormal.x>projectionNormal.z?local.z:local.x,local.y);
+      float grain=texture2D(field,face*.071).r;
+      float kind=floor(st.z+.5);
+      if(kind>.5 && kind<1.5) color*=.43+tile(vec2(0,1),face*.072)*1.23;
+      if(kind>1.5 && kind<2.5 || (kind>10.5 && kind<11.5)){
+        vec2 uv=vec2(local.x*.083,local.y*.042+seconds*.67);
+        vec3 streak=tile(vec2(1,1),uv);
+        float density=texture2D(field,vec2(uv.x*.36,uv.y*.21)).g;
+        color=mix(color*vec3(.45,.56,.60),color*1.08,smoothstep(.13,.85,streak.g*.69+density*.38));
+        if(kind<2.5){
+          float edge=min(st.x,1.-st.x);
+          if(edge<.043*(1.-st.y)*(.35+density)*(.3+.7*grain))discard;
+          color*=.84+.16*smoothstep(.04,.23,edge);
+        }
+        color+=.08*sin(uv.x*45.+streak.r*3.)*(1.-smoothstep(.02,.4,fwidth(uv.x)));
+      }
+      if(kind>2.5&&kind<4.5)color*=.4+1.3*tile(vec2(step(3.5,kind),0),face*(kind<3.5?.44:.82));
+      if(kind>2.5&&kind<3.5){
+        float scale=texture2D(field,face*.15+vec2(.2,.4)).a;
+        color*=.60+.50*smoothstep(.25,.68,scale);
+        color=mix(color,vec3(.22,.16,.11),.38*smoothstep(.49,.77,scale)*smoothstep(.39,.78,grain));
+      }
+      if(kind==4.){
+        vec3 metal=tile(vec2(1.,0.),face*1.24);
+        float spots=.58*texture2D(field,face*.22).a+.42*metal.r+.15*(.8-local.y);
+        spots+=.10*texture2D(field,face*3.7).g;
+        color=mix(c*(.66+.44*metal.g),vec3(.32,.164,.09)*(.33+1.48*metal.r),smoothstep(.49,.64,spots));
+      }
+      float fres=pow(1.-max(0.,dot(norm,view)),3.);
+      if(kind>4.5&&kind<5.5)color=mix(color*(.87+.20*grain),horizonColor(view),.18+fres*.55);
+      if(kind>5.5&&kind<6.5){
+        float fissure=abs(sin(dot(local,vec3(2.1,1.4,-1.7))+grain*3.));
+        vec3 refl=reflect(-view,norm);
+        color=mix(color*.86,vec3(.20,.49,.58),.45*(1.-abs(norm.y)))+.19*fres;
+        color+=.16*(1.-smoothstep(.02,.09,fissure))+.30*sunshine*pow(max(0.,dot(sun,refl)),22.);
+      }
+      if(kind>6.5&&kind<7.5)color*=.60+.48*texture2D(field,local.xz*.12+vec2(0,seconds*.13)).r;
+      if(kind>7.5&&kind<8.5){
+        color=mix(color,skyColor(reflect(-view,norm)),.21+.36*fres);
+        color*=.80+.22*texture2D(field,vec2(local.x+local.z,local.y*4.)*.84).r;
+      }
+      if(kind>8.5&&kind<9.5)color=mix(color*(.94+.06*cos(face.x*26.)),vec3(.87,.89,.90),winter*smoothstep(.2,.75,norm.y));
+      if(kind>9.5&&kind<10.5)color*=.71+.49*grain;
+      if(kind>12.5)color*=.69+.43*grain;
+      if(kind==12.){
+        float ripple=texture2D(field,local.xz*.08+vec2(seconds*.02,0.)).g;
+        float cap=st.y+(.5-ripple)*.39+.14*sin(local.x*.41-seconds);
+        if(cap<.14 || cap>.89)discard;
+        vec3 foam=sampleCell(waterAtlas,vec2(1,0),vec2(local.x*.087,st.y*1.9+seconds*.09));
+        if(foam.g<.26+.17*abs(2.*st.y-1.))discard;
+        color=mix(vec3(.49,.57,.58),vec3(.94,.97,.96),foam.g);
+      }
+      if(kind==44.){
+        float phase=breakWave.x;
+        float crest=.5+.5*cos(phase);
+        vec3 face=norm;
+        vec2 uv=vec2(local.x*.075,phase*.48+local.x*.011);
+        vec2 folded=abs(fract(uv*.5)*2.-1.);
+        float lace=textureGrad(waterAtlas,(vec2(1,0)+.008+.984*folded)*.5,dFdx(uv)*.492,dFdy(uv)*.492).g;
+        float chop=texture2D(field,vec2(local.x*.035,phase*.16-seconds*.025)).r;
+        float front=(1.-smoothstep(-.10,.35,sin(phase)))*crest;
+        float backlight=.5+.5*dot(-view.xz,sun.xz);
+        vec2 ripples=texture2D(field,local.xz*.072+vec2(seconds*.014,-seconds*.027)).rg-.5;
+        face=normalize(face+vec3(.22*ripples.x,.07*ripples.y,.24*ripples.y));
+        // 北大西洋是深石板色，青绿只在浪峰前坡透光处出现
+        vec3 deep=vec3(.05,.095,.105);
+        vec3 glass=mix(deep,vec3(.12,.31,.27),front*front*(.40+.60*backlight));
+        float fresnel=pow(1.-clamp(dot(face,view),0.,1.),3.);
+        color=mix(glass,horizonColor(reflect(-view,face)),.16+.56*fresnel);
+        float lip=smoothstep(.81,.98,crest+(chop-.5)*.48);
+        lip+=front*.33*smoothstep(.54,.88,lace+.2*chop);
+        float white=lip*smoothstep(.14,.76,lace+.24*chop)*breakWave.y;
+        color=mix(color,vec3(.84,.92,.90)*(.81+.25*lace),white);
+      }
+      float alpha=1.;
+      if(kind>=14. && kind<=16.){
+        float layer=kind-14.,down=1.-st.y;
+        vec2 flow=vec2(local.x*(.081+.011*layer)+layer*.21,local.y*.029+seconds*(.39+.103*layer));
+        flow.x+=.04*sin(st.y*7.+layer+seconds*.47)+grain*.039;
+        float sheet=sampleCell(waterAtlas,vec2(1),flow).g;
+        float billow=texture2D(field,vec2(local.x*.061,local.y*.048+seconds*.33+layer)).r;
+        float margin=min(st.x,1.-st.x);
+        alpha=smoothstep(-.035,.064,margin-(.016+.094*down)*billow)*(.16+.64*sheet+.22*down);
+        color=mix(vec3(.43,.54,.58),vec3(.94,.975,.97),smoothstep(.09,.88,sheet+.33*down+.13*billow));
+      }
+      if(kind==7. || kind==17.){
+        vec3 rapids=sampleCell(waterAtlas,vec2(1,0),local.xz*vec2(.083,.054)+vec2(grain*.87,-seconds*.11));
+        color=kind==7.?mix(vec3(.50,.60,.58),vec3(.94,.96,.93),rapids.g):mix(vec3(.13,.22,.23),rapids*.77,smoothstep(.34,.82,rapids.g));
+      }
+      if(kind==18. || kind==19. || kind==47.){
+        float row=17.*st.y;
+        float drop=kind==19.?1.:kind==47.?0.:
+          max(smoothstep(2.,3.5,row)*(1.-smoothstep(5.,6.4,row)),
+              smoothstep(8.,9.6,row)*(1.-smoothstep(12.,13.7,row)));
+        vec2 plane=vec2(local.x,local.z-local.y);
+        vec2 flow=plane*vec2(.12,.076)-vec2(0.,seconds*.24);
+        vec2 warp=texture2D(field,plane*.029-vec2(0.,seconds*.041)).rg-.5;
+        float white=sampleCell(waterAtlas,vec2(1,0),flow+warp*.045).g;
+        float filament=sampleCell(waterAtlas,vec2(1,0),flow*.46+vec2(.21,-seconds*.027)).g;
+        float bubbles=smoothstep(.40,.88,.70*white+.33*filament);
+        if(drop>.001){
+          float streak=sampleCell(waterAtlas,vec2(1),flow*vec2(1.2,.58)+warp*.042).g;
+          float low=1.-smoothstep(2.,17.,local.y);
+          bubbles=mix(bubbles,.10+.64*streak+.14*white+.14*low,drop);
+        }
+        vec3 bed=sampleCell(waterAtlas,vec2(0),local.xz*.64+warp*.03);
+        vec3 water=mix(bed*vec3(.47,.65,.64),horizonColor(view)*vec3(.50,.65,.68),.29+.49*fres);
+        if(kind==47.){
+          vec2 world=vec2(p.x,-p.z)+siteOrigin;
+          bed=texture(photoGround,vec3(world*.64+warp*.012,9.)).rgb;
+          float depth=smoothstep(0.,.21,min(st.x,1.-st.x)+.045*(filament-.5));
+          water=mix(bed*.76,mix(bed*vec3(.51,.62,.56),water,.66),depth);
+          bubbles*=depth*.83;
+        }
+        color=mix(water,vec3(.82,.88,.85),bubbles);
+      }
+      if(kind==46.){
+        float jet=sampleCell(waterAtlas,vec2(1),vec2(local.x*.18,local.y*.069+seconds*.56)).g;
+        float torn=texture2D(field,vec2(local.x*.09,local.y*.13+seconds*.25)).r;
+        alpha=smoothstep(.33,.84,jet+.16*torn)*smoothstep(0.,.26,st.y)*(1.-smoothstep(.89,1.,st.y))*(.18+.48*st.y);
+        color=mix(vec3(.66,.74,.74),vec3(.94,.96,.93),jet);
+      }
+      if(kind>=53. && kind<=55.)color=forecourt(kind,c,local.xz,grain);
+      if(kind>=20. && kind!=44. && kind!=46. && kind!=47. && (kind<50. || kind>=62.)){
+        if(kind==43. || kind==45.){
+          vec3 outward=normalize(n);
+          if(kind==45. && outward.y<0.)outward=-outward;
+          color=basaltFace(p+vec3(siteOrigin.x,0.,-siteOrigin.y),outward);
+        }else if(kind>=62.)color=churchFinish(kind,face,norm,view,grain);
+        else color=heroColor(kind,face,norm,local,view,grain);
+        if(kind!=43. && st.x>0. && st.y>0. && st.x<1. && st.y<1.){
+          vec3 bake=texture2D(bakedFace,st.xy).rgb;
+          float facing=smoothstep(.12,.65,abs(normalize(objectNormal).z));
+          norm=normalize(norm+facing*(axisX*(bake.r-.5)*.56+vec3(0.,(bake.g-.5)*.65,0.)));
+          color*=1.-.45*facing*(1.-bake.b);
+        }
+      }
+      bool glass=(kind>=50. && kind<=52.) || kind==69.;
+      vec3 lit=glass ? buildingGlass(kind,face,norm,view,sunshine) : illuminate(color,max(0.,dot(norm,sun)),sunshine);
+      if(daylight<.53 && (glass || kind==62.))
+        lit+=buildingLight(kind,face)*(1.-smoothstep(.05,.53,daylight));
+      if(kind==48.){
+        float radial=length(st.xy);
+        float wave=sin(length(local.xz+vec2(.6,-.3))*13.-seconds*2.7+grain*2.);
+        vec3 reflection=reflect(-view,normalize(vec3(.058*wave,1.,.037*cos(local.z*9.+seconds*1.3))));
+        vec3 mineral=texture(photoGround,vec3(local.xz*.92,2.)).rgb;
+        vec3 bath=mix(vec3(.09,.40,.39),vec3(.42,.70,.62)+mineral*.23,smoothstep(.30,1.08,radial));
+        lit=mix(bath,skyColor(reflection,sunshine),.13+.3*fres)*(.41+.59*daylight)+.018*wave;
+      }
+      if(kind==49.)lit=mix(vec3(.19,.14,.10),vec3(.55,.46,.34),texture(photoGround,vec3(local.xz*1.1,2.)).g)*(.8+.4*grain)*(.43+.57*daylight);
+      if(kind==18. || kind==19. || kind==44. || kind==47.)lit=color*(.20+.80*daylight)*(.85+.12*sunshine*max(0.,dot(norm,sun)));
+      if(kind>4.5&&kind<6.5)lit+=color*.13*(1.-daylight);
+      gl_FragColor=vec4(haze(lit,-view,length(p-cameraPosition),p.y),alpha);
+    }`,
+  });
+}
+function mistGeometry(env) {
+  const g = new T.InstancedBufferGeometry(),
+    size = 400;
+  g.setAttribute(
+    'position',
+    new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3),
+  );
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const pos = new T.InstancedBufferAttribute(new Float32Array(size * 3), 3);
+  const seeds = new T.InstancedBufferAttribute(new Float32Array(size * 3), 3);
+  g.setAttribute('sprayOrigin', pos);
+  g.setAttribute('sprayInfo', seeds);
+  g.instanceCount = 0;
+  const mat = new T.ShaderMaterial({
+    uniforms: env.u,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `uniform float seconds,wind;uniform vec3 sun;attribute vec3 sprayInfo,sprayOrigin;varying float age,seed,wet,bow,nearFade;varying vec2 sprite;
+      void main(){seed=sprayInfo.x;wet=sprayInfo.z;age=fract(seed+seconds*(.14+.07*wet));float r=sprayInfo.y;
+      vec3 q=sprayOrigin+vec3(age*age*(wind+.19)*r,age*r*.60,sin(seed*86.)*r*.24*age);
+      vec4 eye=modelViewMatrix*vec4(q,1.);bow=dot(normalize(cameraPosition-(modelMatrix*vec4(q,1.)).xyz),sun);nearFade=smoothstep(.4,8.,-eye.z);sprite=position.xy*2.;
+      eye.xy+=position.xy*vec2(1.47,1.)*r*(.84+.67*age);gl_Position=projectionMatrix*eye;}`,
+    fragmentShader: `uniform sampler2D field;uniform vec3 sun;uniform float daylight,cloud;varying float age,seed,wet,bow,nearFade;varying vec2 sprite;
+    void main(){vec2 q=sprite;float grain=texture2D(field,q*.28+vec2(seed,age*.16)).r;
+      float curl=texture2D(field,q*.67+vec2(age*.20,seed)).a;
+      q+=.13*vec2(sin(age*8.+seed*30.+q.y*4.),cos(q.x*4.+age*6.));
+      float a=pow(max(0.,1.-dot(q,q)),1.65)*smoothstep(.15,.81,grain*.65+curl*.35)*sin(age*3.14159)*mix(.38,.42,wet)*nearFade;
+      vec3 hue=.55+.45*cos(vec3(0.,2.1,4.2)+(bow-.744)*160.);
+      vec3 mist=mix(vec3(.89,.91,.90),hue,wet*(1.-cloud)*exp(-pow((bow-.744)*65.,2.))*.54);
+      gl_FragColor=vec4(mist*(.17+.83*daylight),a);}`,
+  });
+  const mesh = new T.Mesh(g, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 10;
+  return { mesh, pos, seeds };
+}
+function* relic(m, model) {
+  function* append(geo, dx, dy, dz, kind, side = 1, ends) {
+    const a = geo.attributes.position,
+      b = m.positions.length / 3, indices = geo.index.array;
+    let vertices = ends ? 0 : a.count;
+    const finish = ends && new Uint8Array(a.count);
+    // 代理依次存车漆、玻璃、其余部件及缺失的前轮。最后一段仅供完整赛车使用。
+    const count = ends ? ends[2] : indices.length;
+    for (let i = 0; i < count; i += 3) {
+      const v0 = indices[i], v1 = indices[i + 1], v2 = indices[i + 2];
+      if (ends) {
+        const surface = i < ends[0] ? f.rust : i < ends[1] ? f.glass : f.solid;
+        finish[v0] = finish[v1] = finish[v2] = surface;
+        vertices = Math.max(vertices, v0 + 1, v1 + 1, v2 + 1);
+      }
+      if (side < 0) m.indices.push(b + v0, b + v2, b + v1);
+      else m.indices.push(b + v0, b + v1, b + v2);
+      if (i % 1536 === 0) yield;
+    }
+    for (let i = 0; i < vertices; i++) {
+      const x = dx + side * a.getX(i), z = dz + a.getZ(i), surface = ends ? finish[i] : kind;
+      m.positions.push(x, a.getY(i) * .97 + dy - .37 - x * .14 - z * .054, z);
+      if (surface === f.rust) m.colors.push(.54, .61, .53);
+      else if (surface === f.glass) m.colors.push(.25, .32, .31);
+      else if (ends) {
+        const color = geo.attributes.color;
+        m.colors.push(color.getX(i), color.getY(i), color.getZ(i));
+      } else m.colors.push(.22, .21, .19);
+      m.surfaces.push(0, 0, surface);
+      if (i % 256 === 0) yield;
+    }
+  }
+  if (model.geo.proxy) {
+    yield* append(model.geo.proxy, 0, 0, 0, f.solid, 1, model.relicEnds);
+    model.geo.proxy.dispose();
+    return;
+  }
+  for (const [key,geo] of Object.entries(model.geo)) {
+    const kind = key === 'glass' ? f.glass : key === 'paint' || key === 'rear' ? f.rust : f.solid;
+    yield* append(geo, 0, 0, 0, kind);
+    geo.dispose();
+    yield;
+  }
+  for (const w of model.wheels.slice(1)) {
+    yield* append(model.wheelGeo.tyre, w.x, w.y, w.z, 0, Math.sign(w.x));
+    yield* append(model.wheelGeo.rim, w.x, w.y, w.z, f.metal, Math.sign(w.x));
+    yield;
+  }
+  for (const geo of Object.values(model.wheelGeo)) geo.dispose();
+}
+function* makeSite(s, level, geo, model) {
+  const m = new LandmarkMesh(),
+    fine = level === 2;
+  const elev = (u, v) => geo.base(s.x + s.cs * u + s.sn * v, s.y + s.sn * u - s.cs * v);
+  let base = elev(0, 0);
+  const h = s.size.height_m,
+    w = s.size.width_m;
+  if (s.type === 'waterfall') {
+    base = Math.min(base, elev(0, h * 0.5 + 4), elev(0, h * 0.9 + 6), elev(0, h * 0.28 + 4));
+    waterfall(m, s, fine, (u, v) => elev(u, v) - base);
+  } else if (['church', 'building', 'lighthouse'].includes(s.type)) {
+    if (s.type === 'church') base = Math.min(base, elev(0, w * 0.34));
+    if (s.id.endsWith('harbour')) base = 0.35;
+    if (s.id === 'harpa') yield* plaza(m, elev, base);
+    if (s.id === 'hallgrimskirkja' || s.id === 'keflavik-airport') {
+      const airport = s.id === 'keflavik-airport';
+      m.grid(
+        airport ? 40 : 18,
+        airport ? 24 : 14,
+        (u, v) => {
+          const x = (u - 0.5) * (airport ? 380 : 84),
+            z = airport ? v * 175 - 25 : v * 115 - 49;
+          return [x, elev(x, z) - base + (airport ? 0.32 : 0.21), z];
+        },
+        airport ? 0x6e6c68 : 0x928e84,
+        airport ? 54 : 53,
+      );
+    }
+    yield* architecture(m, s, fine, (x,z)=>elev(x,z)-base);
+  } else if (s.type === 'arch') {
+    base = 0;
+    if (!model) arch(m, s, fine);
+  } else if (s.type === 'sea_stack') {
+    base = 0;
+    for (const [x, z, r] of [
+      [-65, 2, 29],
+      [9, 9, 8],
+      [67, -3, 17],
+    ])
+      m.grid(
+        46,
+        4,
+        (u, v) => {
+          const a = u * Math.PI * 2,
+            radius = r * (0.78 + v * 0.44 + 0.09 * Math.sin(a * 7));
+          return [
+            x + radius * Math.cos(a),
+            0.68 + 1.04 * Math.sin(v * Math.PI) * (.75 + .25 * Math.sin(a * 5)),
+            z + radius * 0.78 * Math.sin(a),
+          ];
+        },
+        0xe0e6df,
+        f.foam,
+      );
+  } else if (s.type === 'columns') {
+    basaltShore(m, fine);
+  } else if (s.id === 'kirkjufell' || s.id === 'jokulsarlon') {
+    base = 0;
+  } else if (s.type === 'relic') {
+    const body = yield* carGeometry(relicModels.get(s.id), !fine);
+    yield* relic(m, body);
+  } else if (s.kind === 'hotspring') {
+    base = elev(0,0);
+  } else if (s.type === 'geyser' || s.id === 'svartsengi-geothermal-lagoon') pools(m,s,fine);
+  else if (s.type === 'rift' || s.type === 'canyon') gorge(m, s, (u, v) => elev(u, v) - base, fine);
+  else if (s.id === 'kerid') m.ellipsoid(0, 0.75, 0, 47, 0.09, 29, 0x335e61, f.pool);
+  else if (s.id === 'skutustadagigar') {
+    for (let i = 0; i < 7; i++) {
+      const x = (noise(i) - 0.5) * 340,
+        z = (noise(i, 2) - 0.5) * 210,
+        r = 15 + noise(i, 3) * 31,
+        y = elev(x, z) - base;
+      m.rings(
+        x,
+        y - 2,
+        z,
+        [
+          [0, r * 1.6, r * 1.2],
+          [r * 0.4, r, r * 0.74],
+          [r * 0.44, r * 0.82, r * 0.61],
+          [1, r * 0.35, r * 0.24],
+        ],
+        fine ? 28 : 14,
+        0x748045,
+        f.grass,
+        0.5,
+      );
+    }
+  }
+  if (surf[s.id]) {
+    base = 0;
+    breakers(m, surf[s.id], fine, s.id !== 'diamond-beach');
+  }
+  yield;
+  const g = yield* m.build();
+  if (model) {
+    const offset = g.attributes.position.count,
+      count = model.position.length / 3;
+    const surface = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      if (i % 512 === 0) yield;
+      const cliff = s.type === 'waterfall';
+      const kind = model.mat[i];
+      surface[i * 3 + 2] = cliff && kind === 20 ? 43
+        : cliff && kind === 26 ? 45
+        : s.type === 'church' ? churchMaterial(s.id, kind, model.normal[i*3+2], model.position[i*3+2]) : kind;
+      if (model.bake && (s.type !== 'waterfall' || model.mat[i] === 20 || model.mat[i] === 21)) {
+        const [x, y, w, h] = model.bake;
+        surface[i * 3] = (model.position[i * 3] - x) / w;
+        surface[i * 3 + 1] = (model.position[i * 3 + 1] - y) / h;
+      }
+    }
+    let positions = model.position;
+    if (s.id === 'hallgrimskirkja') {
+      positions = positions.slice();
+      // 教堂本堂山墙退到钟塔侧翼后方，斜屋面和外墙在相同的接缝收口。
+      for (let i=0;i<count;i++) {
+        if (i%512===0) yield;
+        const k=i*3, z=positions[k+2];
+        if ((model.mat[i]===30 && Math.abs(z-11)<.06) ||
+            (model.mat[i]===22 && Math.abs(z-10.5)<.06 && Math.abs(Math.abs(positions[k])-9)<.06))
+          positions[k+2]-=5.1;
+      }
+    }
+    if (s.kind === 'hotspring') {
+      positions = positions.slice();
+      const scale = Math.max(2,s.size.width_m*.5)/5;
+      for(let i=0;i<count;i++) {
+        if (i % 128 === 0) yield;
+        const j=i*3;
+        const radius=Math.hypot(positions[j],positions[j+2]/.76)/5;
+        if (model.mat[i]===48) {
+          surface[j]=positions[j]/5;
+          surface[j+1]=positions[j+2]/3.8;
+        }
+        if (model.mat[i]===20) positions[j+1]*=Math.min(1,scale);
+        const x=positions[j]*=scale, z=positions[j+2]*=scale;
+        const blend=Math.min(1,Math.max(0,(radius-1.0)/.50));
+        positions[j+1]+=blend*(elev(x,z)-base-.17);
+      }
+    }
+    if (model.mat.includes(37) || model.mat.includes(41)) {
+      positions = positions.slice();
+      for (let i = 0; i < count; i++) {
+        const k = i * 3;
+        if ([34, 37, 41, 42].includes(model.mat[i])) {
+          positions[k + 1] += elev(positions[k], positions[k + 2]) - base;
+          if (i % 256 === 0) yield;
+        }
+      }
+    }
+    if (s.id === 'gullfoss') {
+      for (let i = 0; i < count; i++) {
+        const k = i * 3, x = positions[k], z = positions[k + 2];
+        if (z < 4 && Math.abs(x + 10) < 73) {
+          const bed = h * .56 - 2;
+          positions[k + 1] = Math.min(positions[k + 1], bed);
+        }
+        if (i % 256 === 0) yield;
+      }
+    }
+    if (s.id === 'skogafoss' || s.id === 'kirkjufellsfoss') {
+      positions = positions.slice();
+      for (let i = 0; i < count; i++) {
+        const k = i * 3, kind = model.mat[i];
+        const x = positions[k], z = positions[k + 2];
+        if (kind === 20 || kind === 26) {
+          const span = Math.max(72, w * 2.8, h * 3.7);
+          const edge = Math.min(1, Math.max(0, (Math.abs(x) / span - .34) / .15));
+          const back = kind === 26 ? Math.min(1, Math.max(0, -z / (h * .78))) : 0;
+          const bury = Math.max(edge, back);
+          positions[k + 1] += (elev(x, z) - base - 2 - positions[k + 1]) * bury * bury;
+        }
+        if (i % 256 === 0) yield;
+      }
+    }
+    if (s.id === 'kirkjufell') {
+      positions = model.position.slice();
+      for (let i = 0; i < count; i++) {
+        const k = i * 3;
+        const shell = Math.min(1, positions[k + 1] / 35);
+        positions[k + 1] = Math.max(positions[k + 1], elev(positions[k], positions[k + 2]) + shell * 5 - 1);
+        surface[k + 2] = 38;
+        if (i % 256 === 0) yield;
+      }
+    }
+    if (!offset) {
+      g.setAttribute('position', new T.BufferAttribute(positions, 3));
+      g.setAttribute('normal', new T.BufferAttribute(model.normal, 3));
+      g.setAttribute('surface', new T.BufferAttribute(surface, 3));
+      g.setAttribute('color', new T.BufferAttribute(new Uint8Array(count * 3).fill(255), 3, true));
+      g.setIndex(new T.BufferAttribute(model.index, 1));
+      g.addGroup(0, model.index.length, 0);
+      return { geometry: g, base };
+    }
+    for (const [key, extra] of [
+      ['position', positions],
+      ['normal', model.normal],
+      ['surface', surface],
+    ]) {
+      const array = new Float32Array(offset * 3 + extra.length);
+      array.set(g.attributes[key].array);
+      array.set(extra, offset * 3);
+      g.setAttribute(key, new T.BufferAttribute(array, 3));
+    }
+    const colors = new Uint8Array((offset + count) * 3);
+    const baseColors = g.attributes.color.array;
+    for (let i = 0; i < baseColors.length; i++) colors[i] = Math.round(255 * baseColors[i]);
+    colors.fill(255, baseColors.length);
+    g.setAttribute('color', new T.BufferAttribute(colors, 3, true));
+    const waterFace = (j) => {
+      const kind = m.surfaces[m.indices[j] * 3 + 2];
+      return (kind >= 14 && kind <= 16) || kind === 46;
+    };
+    let waterCount = 0;
+    for (let j = 0; j < m.indices.length; j += 3) if (waterFace(j)) waterCount += 3;
+    const modelAt = m.indices.length - waterCount;
+    const indexCount = modelAt + model.index.length;
+    const Index = offset + count > 65535 ? Uint32Array : Uint16Array;
+    const indices = new Index(indexCount + waterCount);
+    let opaqueAt = 0, waterAt = indexCount;
+    for (let j = 0; j < m.indices.length; j += 3) {
+      if (j % 1536 === 0) yield;
+      const wet = waterFace(j), target = wet ? waterAt : opaqueAt;
+      indices[target] = m.indices[j];
+      indices[target + 1] = m.indices[j + 1];
+      indices[target + 2] = m.indices[j + 2];
+      if (wet) waterAt += 3;
+      else opaqueAt += 3;
+    }
+    for (let i = 0; i < model.index.length; i++) {
+      indices[modelAt + i] = model.index[i] + offset;
+      if (i % 2048 === 0) yield;
+    }
+    g.setIndex(new T.BufferAttribute(indices, 1));
+    g.addGroup(0, indexCount, 0);
+    if (waterCount) g.addGroup(indexCount, waterCount, 1);
+  }
+  return { geometry: g, base };
+}
+const decorated = sites.filter(
+  (s) =>
+    ['kirkjufell', 'jokulsarlon'].includes(s.id) ||
+    (!['mountain', 'glacier', 'geothermal'].includes(s.type) &&
+      (!['lagoon', 'beach'].includes(s.type) || s.id === 'svartsengi-geothermal-lagoon' || surf[s.id])),
+);
+function relicLevel(distance, current) {
+  return distance < (current === 2 ? 110 : 80) ? 2 : 1;
+}
+export function landmarks(scene, geo, env, jobs) {
+  const material = siteMaterial(env),
+    root = new T.Group(),
+    mist = mistGeometry(env);
+  const water = material.clone();
+  water.uniforms = material.uniforms;
+  water.transparent = true;
+  water.depthWrite = false;
+  water.forceSinglePass = true;
+  scene.add(root, mist.mesh);
+  let pending = 0;
+  const pool = new Map();
+  let last = '',
+    version = 0;
+  const warm = new T.Mesh(new SiteMesh().geometry(), material);
+  const warmWater = new T.Mesh(warm.geometry, water);
+  warm.layers.enable(3);
+  warmWater.layers.enable(3);
+  const materials = new T.Group();
+  materials.add(warm, warmWater);
+  root.add(materials);
+  return {
+    materials,
+    get pending() {
+      return pending;
+    },
+    update(x, y, ox, oy, tier, active) {
+      material.uniforms.siteOrigin.value.set(ox, oy);
+      root.visible = mist.mesh.visible = active;
+      root.position.set(-ox, 0, oy);
+      mist.mesh.position.copy(root.position);
+      const key = [Math.floor(x / 150), Math.floor(y / 150), tier, geo.version].join(',');
+      if (key === last) {
+        let changed = false;
+        for (const [s, slot] of pool) {
+          if (s.type === 'relic' && slot.level !== relicLevel(Math.hypot(s.x - x, s.y - y), slot.level)) {
+            changed = true;
+            break;
+          }
+        }
+        if (!changed) return;
+      }
+      last = key;
+      const wanted = new Set();
+      for (const s of decorated) {
+        const dist = Math.hypot(s.x - x, s.y - y),
+          limit = s.type === 'relic' || s.kind === 'hotspring' ? 650 : 4700;
+        if (dist > limit) continue;
+        wanted.add(s);
+        let slot = pool.get(s);
+        const level = s.type === 'relic' ? relicLevel(dist, slot?.level) : tier > 0 && dist < 1450 ? 2 : 1;
+        if (!slot) {
+          slot = { level: 0, version: -1, token: 0, mesh: null };
+          pool.set(s, slot);
+          if (
+            s.kind === 'hotspring' ||
+            s.type === 'waterfall' ||
+            s.type === 'church' ||
+            [
+              'dyrholaey',
+              'solheimasandur-dc3',
+              'reynisdrangar',
+              'kirkjufell',
+              'jokulsarlon',
+            ].includes(s.id)
+          ) {
+            pending++;
+            slot.loading = true;
+            loadHero(s.kind === 'hotspring' ? 'spring-basin' : s.id)
+              .then(async (model) => {
+                if (pool.get(s) !== slot) return;
+                slot.model = model;
+                if (model.bake) {
+                  const bake = await new T.TextureLoader().loadAsync('./hero/' + s.id + '.webp');
+                  if (pool.get(s) !== slot) {
+                    bake.dispose();
+                    return;
+                  }
+                  slot.paint = new T.ShaderMaterial({
+                    uniforms: { ...material.uniforms, bakedFace: { value: bake } },
+                    vertexShader: material.vertexShader,
+                    fragmentShader: material.fragmentShader,
+                    side: T.DoubleSide,
+                    vertexColors: true,
+                  });
+                }
+              })
+              .catch((error) => console.error(error))
+              .finally(() => {
+                if (!pool.has(s)) releaseHero(s.kind === 'hotspring' ? 'spring-basin' : s.id);
+                pending--;
+                slot.loading = false;
+                last = '';
+              });
+          }
+        }
+        if (slot.loading) continue;
+        if (s.type === 'relic' && slot.level === level) {
+          if (slot.mesh) slot.mesh.position.y = geo.base(s.x, s.y);
+          continue;
+        }
+        const radius = Math.min(36, s.size.width_m * 0.44);
+        const heights = [geo.base(s.x, s.y), geo.base(s.x + radius, s.y), geo.base(s.x, s.y - radius)];
+        if (
+          slot.level === level &&
+          (slot.version === geo.version ||
+            (slot.relief === geo.relief.active && heights.every((h, i) => Math.abs(h - slot.heights[i]) < 0.2)))
+        )
+          continue;
+        slot.level = level;
+        slot.version = geo.version;
+        slot.relief = geo.relief.active;
+        slot.heights = heights;
+        const token = ++version;
+        slot.token = token;
+        jobs.add(
+          (function* () {
+            for (const lod of !slot.mesh && !slot.model && s.type !== 'relic' && level === 2 ? [1, 2] : [level]) {
+              if (slot.token !== token) return;
+              const asset = yield* makeSite(s, lod, geo, slot.model);
+              if (slot.token !== token) {
+                asset.geometry.dispose();
+                return;
+              }
+              if (!slot.mesh) {
+                slot.mesh = new T.Mesh(asset.geometry, slot.model ? [slot.paint || material, water] : material);
+                slot.mesh.layers.enable(3);
+                if (['church', 'building', 'lighthouse'].includes(s.type)) slot.mesh.layers.enable(1);
+                root.add(slot.mesh);
+              } else {
+                slot.mesh.geometry.dispose();
+                slot.mesh.geometry = asset.geometry;
+              }
+              slot.mesh.rotation.y = s.angle;
+              slot.mesh.position.set(s.x, asset.base, -s.y);
+              yield;
+            }
+          })(),
+          0,
+          'landmark',
+        );
+      }
+      for (const [s, slot] of pool)
+        if (!wanted.has(s)) {
+          slot.token = 0;
+          if (slot.mesh) {
+            root.remove(slot.mesh);
+            slot.mesh.geometry.dispose();
+          }
+          if (slot.model && !slot.loading) releaseHero(s.kind === 'hotspring' ? 'spring-basin' : s.id);
+          if (slot.paint) {
+            slot.paint.uniforms.bakedFace.value.dispose();
+            slot.paint.dispose();
+          }
+          pool.delete(s);
+        }
+      let k = 0;
+      for (const s of wanted) {
+        const fall = s.type === 'waterfall';
+        if (!fall && s.kind !== 'hotspring' && s.type !== 'geyser' && s.id !== 'svartsengi-geothermal-lagoon')
+          continue;
+        const h = s.size.height_m,
+          range = s.id === 'kirkjufellsfoss' ? 8 : s.id === 'gullfoss' ? 78 : Math.min(150, s.size.width_m) * (fall ? (s.id === 'skogafoss' ? 3.2 : 1.65) : 0.23),
+          d = fall ? h * 0.24 : 0;
+        const base = fall
+          ? Math.min(geo.base(s.x, s.y), geo.base(s.x + s.sn * (h * 0.9 + 6), s.y - s.cs * (h * 0.9 + 6)))
+          : geo.base(s.x, s.y);
+        for (let i = 0; i < (fall ? 78 : 22) && k < mist.pos.count; i++, k++) {
+          const a = (noise(i) - 0.5) * range,
+            z = d + noise(i, 2) * (s.id === 'gullfoss' ? 59 : fall ? h * 0.36 : Math.max(1,s.size.width_m*.37));
+          mist.pos.setXYZ(
+            k,
+            s.x + s.cs * a + s.sn * z,
+            base + (fall ? (s.id === 'skogafoss' ? .12 : .17) * h * noise(i, 3) : 0.5),
+            -s.y - s.sn * a + s.cs * z,
+          );
+          mist.seeds.setXYZ(
+            k,
+            noise(i, 4),
+            fall
+              ? Math.max(
+                  3,
+                  h *
+                    (0.64 + 0.72 * noise(i, 7)) *
+                    (s.id === 'seljalandsfoss' || s.id === 'svartifoss' ? 0.36 : 0.54),
+                )
+              : 1.35+noise(i,6)*2.2,
+            fall ? 1 : 0,
+          );
+        }
+      }
+      mist.mesh.geometry.instanceCount = k;
+      mist.pos.needsUpdate = mist.seeds.needsUpdate = true;
+    },
+  };
+}
