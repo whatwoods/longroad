@@ -43,6 +43,12 @@ export async function loadImage(file) {
     image.src = './data/' + file.name;
   });
 }
+// 图集先整张转成 ImageBitmap：从 <img> 每裁一块都要按整张图的大小付一次同步开销，
+// 从 ImageBitmap 裁块几乎不花时间，所以每张图集只付一次。
+export function loadSheet(file) {
+  return loadImage(file).then(image =>
+    typeof createImageBitmap === 'function' ? createImageBitmap(image).catch(() => image) : image);
+}
 // 从已经加载的图像裁出本瓦片，避免原生 canvas 为每一小块重新展开整个图集。
 export function* cropTile(file, image) {
   return createImageBitmap(image, file.sx, file.sy, file.w, file.h);
@@ -64,12 +70,14 @@ export function* copyPixels(file, image, cropped = false, scratch) {
     frame.close();
   }
 }
+// 每次交还执行权前读几行：冷启动时 6 行偶尔超过 3 毫秒的切片上限
+const ROWS = 3;
 const readers = [];
 export function* pixelRows(file, image, times, cropped, native) {
   if (native) {
     const bgr = native.format[0] === 'B', opaque = native.format[3] === 'X';
-    for (let y = 0; y < file.h; y += 6) {
-      const row = native.data.subarray(y * file.w * 4, (y + 6) * file.w * 4);
+    for (let y = 0; y < file.h; y += ROWS) {
+      const row = native.data.subarray(y * file.w * 4, (y + ROWS) * file.w * 4);
       for (let i = 0; i < row.length; i += 4) {
         if (bgr) {
           const blue = row[i];
@@ -87,10 +95,10 @@ export function* pixelRows(file, image, times, cropped, native) {
     document.createElement('canvas').getContext('2d', { willReadFrequently: true, alpha: false });
   const canvas = ctx.canvas;
   if (canvas.width !== file.w) canvas.width = file.w;
-  if (canvas.height !== 6) canvas.height = 6;
+  if (canvas.height !== ROWS) canvas.height = ROWS;
 
-  for (let y = 0; y < file.h; y += 6) {
-    const h = Math.min(6, file.h - y);
+  for (let y = 0; y < file.h; y += ROWS) {
+    const h = Math.min(ROWS, file.h - y);
     const begin = performance.now();
     ctx.drawImage(
       image,
@@ -121,7 +129,7 @@ export function* readPixels(file, image, consume, times, cropped, bytes) {
     yield;
     consume(row, y);
     crc = crcPart(crc, row);
-    y += 6;
+    y += ROWS;
     yield;
   }
   return ~crc >>> 0 === file.pixelsCRC;

@@ -97,7 +97,9 @@ export async function withBrowser(run) {
     });
     let id = 0;
     const pending = new Map(),
-      errors = [];
+      errors = [],
+      // 诊断脚本可订阅 CDP 事件，例如 Tracing.dataCollected
+      listeners = new Map();
     ws.onclose = () => {
       for (const call of pending.values()) call.reject(Error('Chrome 调试连接已关闭'));
       pending.clear();
@@ -110,6 +112,7 @@ export async function withBrowser(run) {
         if (d.error) call.reject(Error(d.error.message));
         else call.resolve(d.result);
       }
+      if (d.method && listeners.has(d.method)) for (const cb of listeners.get(d.method)) cb(d.params);
       if (d.method === 'Runtime.consoleAPICalled' && ['warning', 'error'].includes(d.params.type)) {
         const text = d.params.args.map((a) => a.value ?? a.description).join(' ');
         console.error(d.params.type, text);
@@ -205,6 +208,7 @@ export async function withBrowser(run) {
       evaluate,
       errors,
       sleep,
+      on: (method, cb) => listeners.set(method, [...(listeners.get(method) || []), cb]),
     });
     if (audit) {
       await collectPrograms();

@@ -10,7 +10,8 @@ dist = root / "dist"
 release = root / "release"
 release.mkdir(exist_ok=True)
 allowed = {".html", ".css", ".js", ".png", ".jpg", ".webp", ".gif", ".svg", ".woff", ".json"}
-entries = sorted(p for p in dist.rglob("*") if p.is_file())
+# Finder 会往目录里写 .DS_Store，不进包
+entries = sorted(p for p in dist.rglob("*") if p.is_file() and p.name != ".DS_Store")
 if json.loads((dist / "mini_tool.json").read_bytes())["is_high_consumption_scene"] is not False:
     raise ValueError("高消耗标记错误")
 
@@ -48,6 +49,11 @@ try:
         if compressed("js/touring-") > 450000 or compressed("js/events-") > 100000:
             raise ValueError("车辆或赛事数据超出预算")
     size = staged.stat().st_size
+    with ZipFile(staged) as archive:
+        count = sum(1 for e in archive.infolist() if not e.is_dir())
+    # 平台限制代码包最多 200 个文件
+    if count > 190:
+        raise ValueError(f"发行包文件数 {count} 超出 190（平台上限 200，留出余量）")
     if size > 8.95 * 1024 * 1024:
         raise ValueError(f"发行包超出 8.95 MiB：{size} 字节")
     with ZipFile(staged) as archive:
@@ -55,6 +61,6 @@ try:
             raise ValueError("发行包中的音乐与原文件不一致")
     staged.chmod(0o644)
     staged.replace(target)
-    print(f"{target.relative_to(root)}  {size:,} 字节")
+    print(f"{target.relative_to(root)}  {size:,} 字节  {count} 个文件")
 finally:
     staged.unlink(missing_ok=True)

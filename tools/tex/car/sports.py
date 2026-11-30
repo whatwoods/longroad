@@ -521,8 +521,26 @@ def sport_model(kind,dims):
                 return (w*.92*x,y+.065-.027*x*x-.029*v,z-.067*v)
             b.panel('trim',blade,0,1,0,1,(.095,.098,.10),rows=1,cols=5)
         b.box('trim',(0,.49,-nose+.014),(.49,.16,.050),(.062,.065,.070),.006)
-        for x in (-.56,-.28,.28,.56):
-            b.surface('trim',[[(x+dx,y,z) for y,z in [(.128,-nose-.037),(.23,-nose-.033),(.33,-nose+.082),(.17,-nose+.24)]] for dx in (-.016,.016)],b.rubber,smooth=False)
+        # 后唇随保险杠向两侧收角，让四片导流片和底板共用一条安装边。
+        def diffuser_edge(x):
+            corner = (abs(x) / .86) ** 3
+            height = .195 - .037 * (abs(x) / .64) ** 2 + .104 * corner ** 3
+            depth = end_z(kind, x, -nose, dims[1] / 2, nose) - .087 + .045 * corner
+            return height, depth
+
+        sections = []
+        for x in (-.86, -.78, -.67, -.56, -.31, 0, .31, .56, .67, .78, .86):
+            y, z = diffuser_edge(x)
+            sections.append([(x, y-.031, z+.008), (x, y-.015, z), (x, y, z+.014),
+                             (x, y+.009, z+.049), (x, .123, z+.31), (x, .115, z+.31)])
+        b.surface('trim', sections, (.18, .19, .195), smooth=False)
+
+        for x in (-.56, -.28, .28, .56):
+            y, z = diffuser_edge(x)
+            outline = [(y-.045, z-.008), (y+.038, z+.016), (y+.085, z+.112),
+                       (.137, z+.302), (.110, z+.242)]
+            fin_sides = [[(x+dx, height, depth) for height, depth in outline] for dx in (-.014, .014)]
+            b.surface('trim', fin_sides, (.105, .116, .122), smooth=False)
     if kind!='open':
         front_shift,rear_shift={'gt':(-.195,.213),'classic':(-.11,.156),'super':(.025,.265)}[kind]
         shape_overhangs(dims,front_shift,rear_shift)

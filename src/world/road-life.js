@@ -197,7 +197,8 @@ export function roadLife(scene, ground, climate) {
       if (
         !hit ||
         Math.hypot(hit.x - car.x, hit.y - car.y) < 80 ||
-        traffic.some((v) => Math.hypot(x - v.x, y - v.y) < 48)
+        // 车放在路上最近点 hit，不是取样点 (x, y)，间距要按 hit 算，否则会生成两辆叠在一起的车
+        traffic.some((v) => Math.hypot(hit.x - v.x, hit.y - v.y) < 48)
       )
         continue;
       const direction = roadDirection(hit.s.edge.id) || (noise(seed, 8) > 0.5 ? 1 : -1);
@@ -308,7 +309,9 @@ export function roadLife(scene, ground, climate) {
       const dx = v.x - car.x,
         dy = v.y - car.y,
         ahead = dx * ux + dy * uy;
-      if (ahead < 0 || ahead > 75 || Math.abs(dx * uy - dy * ux) > widths[v.type] * 0.5 + 0.94) continue;
+      // 车速越快横向余量越大：高速追上靠边慢车时，车身摆动会蹭到原本算在车道外的车
+      const margin = widths[v.type] * 0.5 + 0.94 + Math.min(0.6, Math.max(0, car.speed) * 0.03);
+      if (ahead < 0 || ahead > 75 || Math.abs(dx * uy - dy * ux) > margin) continue;
       if (car.hit && roundabouts.has(car.hit.s.edge.id) && !roundabouts.has(v.s.edge.id) && v.stopSpeed < 1)
         continue;
       const align = ux * v.ux + uy * v.uy;
@@ -324,6 +327,11 @@ export function roadLife(scene, ground, climate) {
       if (car.speed > safe) {
         command.gas = 0;
         command.brake = Math.max(command.brake, Math.min(1, (car.speed - safe) * 0.47));
+      }
+      // 贴到前车 3 米以内直接踩死，低速时按速度差给的那点刹车压不住溜车
+      if (gap < 3 && align > 0) {
+        command.gas = 0;
+        command.brake = 1;
       }
     }
     return command;
@@ -352,6 +360,10 @@ export function roadLife(scene, ground, climate) {
       for (const other of traffic) {
         if (v === other) continue;
         if (!contact(v, other, true)) continue;
+        // 只让后车让前车：碰到的是身后的车时照常前进，两车叠在一起时前车能开走，不会互相卡死
+        if ((other.x - v.x) * v.ux + (other.y - v.y) * v.uy < 0) continue;
+        // 对向车擦身而过不刹停：两车都把对方算作前车，一停就会互相卡死，后面跟车的也会追尾
+        if (v.ux * other.ux + v.uy * other.uy < -0.3) continue;
         v.s = oldS;
         v.t = oldT;
         v.dir = oldDir;
@@ -565,6 +577,8 @@ export function roadLife(scene, ground, climate) {
         edge: v.s.edge.id,
         width: v.s.half * 2,
         dir: v.dir,
+        shift: v.yieldOffset,
+        pull: v.pullOver,
       }));
   }
   return {

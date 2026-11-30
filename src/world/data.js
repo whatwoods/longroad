@@ -3,10 +3,11 @@ import { inParking } from './reynis-parking.js';
 import { DataTexture, RedFormat, RedIntegerFormat, FloatType, UnsignedShortType, NearestFilter } from 'three';
 import { LocalRelief } from './local-relief.js';
 import { residual, tilesPerSide, heightScale, heightBias, detailInner, detailOuter } from './grid.js';
-import { loadImage, readPixels, copyPixels, cropTile } from './png.js';
+import { loadImage, loadSheet, readPixels, copyPixels, cropTile } from './png.js';
 
+// 发行包把瓦片合成图集（见 tools/data/pack-tiles.py），开发时仍读单张 PNG。
+export const packed = import.meta.env?.MODE === 'm3' && import.meta.env.PROD;
 function tileName(layer, index) {
-  const packed = import.meta.env?.MODE === 'm3' && import.meta.env.PROD;
   return layer + '-' + index + (packed ? '.webp' : '.png');
 }
 
@@ -36,6 +37,25 @@ export class Geography {
       sh,
       name: tileName(layer,i),
     }));
+    // 发行包里海岸图接在同位置高程图的下方
+    if (packed) {
+      const heights = new Map(this.files.filter(f => f.layer === 'height').map(f => [f.x + ',' + f.y, f]));
+      for (const f of this.files) {
+        if (f.layer !== 'coast') continue;
+        const h = heights.get(f.x + ',' + f.y);
+        f.name = h.name;
+        f.sx = 0;
+        f.sy = h.h;
+      }
+    }
+    // 同一张图被多个瓦片引用时只解码一次，最后一个引用取走后释放
+    this.shared = new Map();
+    for (const f of this.files) {
+      const s = this.shared.get(f.name) || { uses: 0, image: null };
+      s.uses++;
+      this.shared.set(f.name, s);
+    }
+    for (const [name, s] of this.shared) if (s.uses < 2) this.shared.delete(name);
     this.images = new Map();
     const [x, y, e, n] = manifest.bounds;
     this.x = x;
@@ -62,13 +82,17 @@ export class Geography {
     this.focusX = this.focusY = 0;
 
     for (let i = 0; i < manifest.detail.length; i += 2) {
-      const slot = i / 2;
+      const slot = i / 2,
+        sheet = Math.floor(slot / tilesPerSide ** 2),
+        // 发行包每 4 张细节图按 2×2 合成一张
+        quad = packed ? sheet % 4 : 0,
+        side = tilesPerSide * cells;
       this.detailFiles.set(manifest.detail[i], {
-        name: tileName('detail',Math.floor(slot / tilesPerSide ** 2)),
+        name: tileName('detail', packed ? Math.floor(sheet / 4) : sheet),
         w: 128,
         h: 128,
-        sx: (slot % tilesPerSide) * cells,
-        sy: (Math.floor(slot / tilesPerSide) % tilesPerSide) * cells,
+        sx: (slot % tilesPerSide) * cells + (quad % 2) * side,
+        sy: (Math.floor(slot / tilesPerSide) % tilesPerSide) * cells + Math.floor(quad / 2) * side,
         pixelsCRC: manifest.detail[i + 1],
       });
     }
@@ -77,14 +101,20 @@ export class Geography {
     return x + 1024 * y;
   }
   image(f) {
-    if (!f.name.startsWith('detail')) return loadImage(f);
+    if (!f.name.startsWith('detail')) {
+      const s = this.shared.get(f.name);
+      if (!s) return loadImage(f);
+      const image = s.image || (s.image = loadSheet(f));
+      if (--s.uses <= 0) this.shared.delete(f.name);
+      return image;
+    }
     const hit = this.images.get(f.name);
     if (hit) {
       this.images.delete(f.name);
       this.images.set(f.name, hit);
       return hit;
     }
-    const next = loadImage(f);
+    const next = packed ? loadSheet(f) : loadImage(f);
     this.images.set(f.name, next);
     if (this.images.size > 5) this.images.delete(this.images.keys().next().value);
     return next;

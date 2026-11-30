@@ -1,6 +1,15 @@
 import patches from '../generated/relief.json';
-import { loadImage, copyPixels, pixelRows } from './png.js';
+import { loadImage, loadSheet, copyPixels, pixelRows } from './png.js';
 import { DataTexture, RGFormat, FloatType, NearestFilter, Vector4 } from 'three';
+
+// 发行包把各处局部地形按 relief.json 的顺序从上到下叠成一张 relief.png（见 tools/data/pack-tiles.py）
+const packed = import.meta.env?.MODE === 'm3' && import.meta.env.PROD;
+const offsets = new Map();
+let stacked = 0;
+for (const p of patches) {
+  offsets.set(p, stacked);
+  stacked += p.size;
+}
 
 export const reliefSegments = size => size > 145 ? 208 : size > 65 ? 144 : 64;
 
@@ -38,29 +47,46 @@ export class LocalRelief {
     this.coastal.value = false;
     this.geo.version++;
     if (!patch) return;
-    const file = { name: 'relief-' + patch.name + '.png', w: patch.size, h: patch.size };
+    const file = packed
+      ? { name: 'relief.png', w: patch.size, h: patch.size, sx: 0, sy: offsets.get(patch) }
+      : { name: 'relief-' + patch.name + '.png', w: patch.size, h: patch.size };
     const request = Symbol(file.name);
     this.geo.pending.add(request);
-    loadImage(file)
-      .then(async (image) => {
+    // 发行包的整张 relief.png 转成 ImageBitmap 后常驻，之后每处地形只裁一块
+    if (packed && !this.sheet) this.sheet = loadSheet(file);
+    const source = packed ? this.sheet : loadImage(file);
+    source
+      .then(async (sheet) => {
         if (this.wanted !== patch) return;
+        const cropped = packed && typeof createImageBitmap === 'function';
+        const image = cropped ? await createImageBitmap(sheet, file.sx, file.sy, file.w, file.h) : sheet;
+        if (this.wanted !== patch) {
+          if (cropped) image.close();
+          return;
+        }
         const bytes = typeof VideoFrame === 'function'
-          ? await this.geo.jobs.add(copyPixels(file, image), 2, 'relief')
+          ? await this.geo.jobs.add(copyPixels(file, image, cropped), 2, 'relief')
           : null;
-        return this.geo.jobs.add(this.install(patch, file, image, bytes), 2, 'relief');
+        try {
+          return await this.geo.jobs.add(this.install(patch, file, image, bytes, cropped), 2, 'relief');
+        } finally {
+          if (cropped) image.close();
+        }
       })
       .catch((e) => {
+        // 图集读失败时下次重新加载
+        if (packed) this.sheet = null;
         this.geo.failed.set(file.name, e.message);
         console.error(e);
       })
       .finally(() => this.geo.pending.delete(request));
   }
-  *install(p, file, image, bytes) {
+  *install(p, file, image, bytes, cropped = false) {
     if (this.wanted !== p) return;
     const data = new Float32Array(p.size * p.size * 2);
     let out = 0;
     // 与基础高程共用分行读取，驾驶中切换崖壁补丁时每批交还帧预算。
-    for (const pixels of pixelRows(file, image, this.geo.pixelSlices, false, bytes)) {
+    for (const pixels of pixelRows(file, image, this.geo.pixelSlices, cropped, bytes)) {
       if (this.wanted !== p) return;
       for (let i = 0; i < pixels.length; i += 4) {
         data[out++] = (pixels[i] * 256 + pixels[i + 1]) * 0.1;

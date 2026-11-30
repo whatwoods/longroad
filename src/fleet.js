@@ -1,5 +1,5 @@
 import * as T from 'three';
-import inflateSync from './car-codec.js';
+import codec from './car-codec.js';
 import proxies from './generated/rivals.js';
 import touring from './generated/touring.js';
 import models from './generated/fleet.js';
@@ -23,6 +23,27 @@ export function lowWheel(radius, halfWidth, spokes) {
   }
   geometry.setAttribute('color', new T.BufferAttribute(colors, 3, true));
   return geometry;
+}
+
+// 分段解压：每推一段压缩数据交还一次执行权，冷启动时整块解压要 4 毫秒
+function* inflateSteps(raw, step = 3072) {
+  const parts = [];
+  let size = 0;
+  const stream = new codec.Inflate((chunk) => {
+    parts.push(chunk);
+    size += chunk.length;
+  });
+  for (let i = 0; i < raw.length; i += step) {
+    stream.push(raw.subarray(i, i + step), i + step >= raw.length);
+    yield;
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 }
 
 function bytes(stream) {
@@ -52,9 +73,14 @@ export function* carGeometry(id, proxy = false) {
   const record = touring[id] || models[id], { hubs } = record;
   const source=proxy ? (id==='C' ? touring.rival : proxies[id]) : record;
   const parts=source.parts || { proxy:source.proxy };
-  const data=source.packed ? inflateSync(bytes(source.packed)) : null;
+  // 解压、造轮子各占一片，不和后面的网格展开挤在同一帧
+  yield;
+  const raw=source.packed ? bytes(source.packed) : null;
+  yield;
+  const data=raw ? yield* inflateSteps(raw) : null;
+  yield;
   const geo = {};
-  const wheelGeo = !proxy && touring[id] && id !== 'rival' ? touringWheels(id,hubs[0][1]) : {};
+  const wheelGeo = !proxy && touring[id] && id !== 'rival' ? yield* touringWheels(id,hubs[0][1]) : {};
   for (const [group, record] of Object.entries(parts)) {
     const g = new T.BufferGeometry();
     const packed = unpack(record[0], Int16Array, 3, data);

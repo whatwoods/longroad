@@ -163,13 +163,16 @@ function superBrake(rim, radius, width, rr) {
   return cal.geometry();
 }
 
-export function touringWheels(id, radius) {
+// 生成器：每做完一段就交还帧预算，开局建车时单片不超过 3 ms
+export function* touringWheels(id, radius) {
   const spec=styles[id], rr=spec.rim, n=spec.tread ? 32 : 40;
   const tyre=wheelPart(radius,spec.width), rim=wheelPart(radius,spec.width);
   const treadDepth=spec.tread ? (id==='pickup'?.018:.045) : 0;
   tyre.rings([[-.95,rr*.98],[-1,.885],[-.88,.94-treadDepth/2],[-.60,1-treadDepth],
               [.60,1-treadDepth],[.88,.94-treadDepth/2],[1,.885],[.95,rr*.98]],n,rubber);
+  yield;
   if (spec.tread) shoulderTread(tyre,spec.tread*2,treadDepth+.01);
+  yield;
 
   const lip=spec.finish;
   rim.rings([[-.85,rr*.95],[.90,rr],[1,rr*.97],[.90,rr*.90]],n,lip);
@@ -179,6 +182,7 @@ export function touringWheels(id, radius) {
     steelCenter(rim,spec);
   } else {
     for (let i=0; i<spec.spokes; i++) {
+      if (i % 3 === 2) yield;
       const a=i*tau/spec.spokes;
       if (id==='super') {
         alloySpoke(rim,rr,a,spec.blade,-.09,lip);
@@ -189,6 +193,7 @@ export function touringWheels(id, radius) {
       }
     }
   }
+  yield;
   const hub=(spec.steel ? .33 : id==='classic' ? .39 : .27)*rr;
   const hubColor=id==='box'||id==='buggy' ? iron : lip;
   rim.rings([[.79,hub],[1.04,hub],[1.08,hub*.90]],16,hubColor);
@@ -205,7 +210,10 @@ export function touringWheels(id, radius) {
       bolt(rim,.503*spec.width,.96*rr*radius*Math.cos(a),.96*rr*radius*Math.sin(a),.016*radius,bright,5);
     }
   }
-  const result={tyre:tyre.geometry(),rim:rim.geometry()};
+  yield;
+  const tyreGeometry=tyre.geometry();
+  yield;
+  const result={tyre:tyreGeometry,rim:rim.geometry()};
   if (cal) result.cal=cal;
   return result;
 }

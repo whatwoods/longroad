@@ -4,7 +4,8 @@ import { turfSwatch } from './turf.js';
 function image(name) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    // 先在后台解码，免得第一次画到画布时在主线程同步解码（大图一张就要几十毫秒）
+    img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => resolve(img));
     img.onerror = () => reject(Error('无法读取纹理 ' + name));
     img.src = './tex/' + name + '.webp';
   });
@@ -22,7 +23,8 @@ async function arrayMap(name, size, preview) {
   canvas.width = size;
   const layers = ground ? 13 : 9;
   canvas.height = size * layers;
-  const ctx = canvas.getContext('2d');
+  // 用 CPU 画布：上传成纹理时不必从 GPU 回读整张画布
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const cell = img.width / 3;
   for (let i = 0; i < 9; i++) {
     if (!preview) await new Promise(requestAnimationFrame);
@@ -57,7 +59,7 @@ async function picture(name, flipY, wrap, size) {
     source = document.createElement('canvas');
     source.width = size || weather.width;
     source.height = source.width * (weather.height / weather.width + .25);
-    const ctx = source.getContext('2d');
+    const ctx = source.getContext('2d', { willReadFrequently: true });
     const row = source.width / 4;
     ctx.drawImage(dusk, 0, 0, source.width, row);
     ctx.drawImage(weather, 0, row, source.width, source.height-row);
@@ -65,7 +67,7 @@ async function picture(name, flipY, wrap, size) {
   if (size && source.width !== size) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    canvas.getContext('2d').drawImage(source, 0, 0, size, size);
+    canvas.getContext('2d', { willReadFrequently: true }).drawImage(source, 0, 0, size, size);
     source = canvas;
   }
   const t = new T.Texture(source);
@@ -110,12 +112,15 @@ export async function photoTextures() {
             picture(name, flip, wrap, profile === 'mid' && (name === 'island-color' || name === 'cloud') ? 1024 : 0))),
     ]);
     const slots = ['photoGround', 'photoResponse', ...photos.map(([key]) => key)];
-    [...maps, ...images].forEach((texture, i) => {
-      const uniform = u[slots[i]];
+    const textures = [...maps, ...images];
+    // 每帧只换一张，把几张大图的上传分摊到不同帧
+    for (let i = 0; i < textures.length; i++) {
+      if (i) await new Promise(requestAnimationFrame);
+      const texture = textures[i], uniform = u[slots[i]];
       const previous = id === sequence ? uniform.value : texture;
       if (!previews.includes(previous)) previous.dispose();
       if (id === sequence) uniform.value = texture;
-    });
+    }
   }
   return { u, change };
 }
